@@ -22,7 +22,9 @@ return [
 		return new CheckRunner(
 			$services->get( 'VersionWatch.VersionChecker' ),
 			$services->get( 'VersionWatch.ReportStore' ),
-			ExtensionRegistry::getInstance()->isLoaded( 'Echo' ) ? new UpdateNotifier() : null
+			ExtensionRegistry::getInstance()->isLoaded( 'Echo' )
+				? new UpdateNotifier( $services->get( 'VersionWatch.Settings' ) )
+				: null
 		);
 	},
 

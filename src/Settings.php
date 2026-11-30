@@ -2,6 +2,7 @@
 
 namespace MediaWiki\Extension\VersionWatch;
 
+use InvalidArgumentException;
 use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\Content\Content;
 use MediaWiki\Content\JsonContent;
@@ -20,14 +21,20 @@ use stdClass;
  * The wiki's VersionWatch settings, such as where to look up each extension's upstream code.
  *
  * They are kept as JSON on MediaWiki:VersionWatch.json, so every change has page history,
- * shows up in recent changes and can be reverted. Under 'repositories', the page maps an
- * extension or skin name to false (do not check it) or to an object with 'gerrit' or
- * 'github' and/or 'branch'.
+ * shows up in recent changes and can be reverted. 'notifications' is 'all' or 'security'.
+ * Under 'repositories', the page maps an extension or skin name to false (do not check it)
+ * or to an object with 'gerrit' or 'github' and/or 'branch'.
  */
 class Settings {
 
 	public const PAGE_NAME = 'VersionWatch.json';
 
+	/** Notify about everything that newly needs attention. */
+	public const NOTIFY_ALL = 'all';
+	/** Notify only about security updates. */
+	public const NOTIFY_SECURITY = 'security';
+
+	private const NOTIFICATIONS = 'notifications';
 	private const REPOSITORIES = 'repositories';
 
 	/** @var array<string,mixed>|null */
@@ -69,6 +76,37 @@ class Settings {
 
 	public function getResolver(): RepositoryResolver {
 		return new RepositoryResolver( $this->getRepositories(), $this->releaseBranch );
+	}
+
+	/**
+	 * Which updates users are notified about, for the whole wiki.
+	 *
+	 * @return string Settings::NOTIFY_ALL or Settings::NOTIFY_SECURITY
+	 */
+	public function getNotifications(): string {
+		return ( $this->getAll()[self::NOTIFICATIONS] ?? null ) === self::NOTIFY_SECURITY
+			? self::NOTIFY_SECURITY
+			: self::NOTIFY_ALL;
+	}
+
+	/**
+	 * Change which updates users are notified about, by editing the settings page.
+	 *
+	 * @param string $notifications Settings::NOTIFY_ALL or Settings::NOTIFY_SECURITY
+	 * @param Authority $performer
+	 * @param string $summary Edit summary
+	 * @return StatusValue
+	 */
+	public function setNotifications( string $notifications, Authority $performer, string $summary ): StatusValue {
+		if ( !in_array( $notifications, [ self::NOTIFY_ALL, self::NOTIFY_SECURITY ], true ) ) {
+			throw new InvalidArgumentException( "Unknown notification setting '$notifications'" );
+		}
+		return $this->update(
+			$performer,
+			$summary,
+			// Kept first on the page, above the long list of repositories.
+			static fn ( array $settings ) => [ self::NOTIFICATIONS => $notifications ] + $settings
+		);
 	}
 
 	/**
@@ -142,10 +180,10 @@ class Settings {
 			$data = [];
 		}
 		// Up to 0.5.1 the page held only the repositories, keyed by extension name.
-		if ( !array_key_exists( self::REPOSITORIES, $data ) ) {
+		if ( !array_key_exists( self::REPOSITORIES, $data ) && !array_key_exists( self::NOTIFICATIONS, $data ) ) {
 			$data = [ self::REPOSITORIES => $data ];
 		}
-		if ( !is_array( $data[self::REPOSITORIES] ) ) {
+		if ( !is_array( $data[self::REPOSITORIES] ?? null ) ) {
 			$data[self::REPOSITORIES] = [];
 		}
 		return $data;

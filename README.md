@@ -109,6 +109,10 @@ attention, or that became a security update. Something already reported is not r
 Notifications are on the web and by email by default; users can change that in their
 preferences under *Software updates*. Without Echo, nothing changes.
 
+To be notified about security updates only, choose *Security updates only* under
+*Notifications* at the bottom of `Special:VersionWatch`. This applies to the whole wiki, and
+leaves out ordinary updates and software that reaches the end of its support.
+
 ## Where extensions are looked up
 
 By default an extension or skin is looked up on Wikimedia Gerrit, on the release branch
@@ -125,6 +129,7 @@ edited by hand:
 
 ```json
 {
+	"notifications": "all",
 	"repositories": {
 		"GTag": { "github": "owner/GTag" },
 		"MaveVariables": false,
@@ -133,9 +138,10 @@ edited by hand:
 }
 ```
 
-Each entry under `repositories` is keyed by the name passed to `wfLoadExtension()` and is either `false` (do not
-check) or an object with `gerrit` or `github` (the repository path) and/or `branch`. On GitHub
-the default branch is used unless `branch` is set.
+`notifications` is `all` or `security`. Each entry under `repositories` is keyed by the name
+passed to `wfLoadExtension()` and is either `false` (do not check) or an object with `gerrit`
+or `github` (the repository path) and/or `branch`. On GitHub the default branch is used unless
+`branch` is set.
 
 ## Configuration
 

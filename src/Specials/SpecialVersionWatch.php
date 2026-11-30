@@ -19,6 +19,7 @@ use MediaWiki\HTMLForm\HTMLForm;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Message\Message;
 use MediaWiki\Permissions\PermissionStatus;
+use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Status\Status;
 use MediaWiki\User\User;
@@ -26,8 +27,9 @@ use PermissionsError;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
 
 /**
- * Shows the latest report and lets administrators run a new check.
- * Special:VersionWatch/<name> changes where an extension or skin is looked up.
+ * Shows the latest report and lets administrators run a new check, and choose which updates
+ * they are notified about. Special:VersionWatch/<name> changes where an extension or skin is
+ * looked up.
  */
 class SpecialVersionWatch extends SpecialPage {
 
@@ -105,6 +107,7 @@ class SpecialVersionWatch extends SpecialPage {
 		$out = $this->getOutput();
 
 		HTMLForm::factory( 'ooui', [], $this->getContext() )
+			->setFormIdentifier( 'check' )
 			->setWrapperLegend( false )
 			->setSubmitTextMsg( 'versionwatch-check-now' )
 			->setSubmitCallback( function () {
@@ -116,9 +119,55 @@ class SpecialVersionWatch extends SpecialPage {
 		$report = $this->freshReport ?? $this->reportStore->get();
 		if ( $report === null ) {
 			$out->addWikiMsg( 'versionwatch-no-report' );
-			return;
+		} else {
+			$this->showReport( $report );
 		}
-		$this->showReport( $report );
+
+		if (
+			ExtensionRegistry::getInstance()->isLoaded( 'Echo' ) &&
+			$this->getAuthority()->probablyCan( 'edit', $this->settings->getTitle() )
+		) {
+			$this->showNotificationsForm();
+		}
+	}
+
+	private function showNotificationsForm(): void {
+		$out = $this->getOutput();
+		$out->addHTML( Html::element( 'h2', [], $this->msg( 'versionwatch-notifications-heading' )->text() ) );
+		$out->addWikiMsg( 'versionwatch-notifications-intro' );
+
+		$form = HTMLForm::factory( 'ooui', [
+			'notifications' => [
+				'type' => 'radio',
+				'label-message' => 'versionwatch-notifications-label',
+				'help-message' => 'versionwatch-notifications-help',
+				'options-messages' => [
+					'versionwatch-notifications-all' => Settings::NOTIFY_ALL,
+					'versionwatch-notifications-security' => Settings::NOTIFY_SECURITY,
+				],
+				'default' => $this->settings->getNotifications(),
+			],
+		], $this->getContext() );
+
+		$form->setFormIdentifier( 'notifications' )
+			->setWrapperLegend( false )
+			->setSubmitTextMsg( 'versionwatch-notifications-save' )
+			->setSubmitCallback( function ( array $data ) {
+				$notifications = $data['notifications'];
+				// Messages used: versionwatch-notifications-summary-all,
+				// versionwatch-notifications-summary-security
+				$status = $this->settings->setNotifications(
+					$notifications,
+					$this->getAuthority(),
+					$this->msg( "versionwatch-notifications-summary-$notifications" )->inContentLanguage()->text()
+				);
+				// Saving an unchanged setting gives a "no change" warning, which is fine.
+				return $status->isOK() ? true : Status::wrap( $status );
+			} );
+
+		if ( $form->show() ) {
+			$out->redirect( $this->getPageTitle()->getLocalURL() );
+		}
 	}
 
 	private function showReport( Report $report ): void {

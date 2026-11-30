@@ -6,6 +6,7 @@ use MediaWiki\Extension\VersionWatch\CheckResult;
 use MediaWiki\Extension\VersionWatch\Component;
 use MediaWiki\Extension\VersionWatch\Notifications\UpdateNotifier;
 use MediaWiki\Extension\VersionWatch\Report;
+use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWikiUnitTestCase;
 
 /**
@@ -31,10 +32,11 @@ class UpdateNotifierTest extends MediaWikiUnitTestCase {
 	/**
 	 * @return string[]
 	 */
-	private static function newsNames( ?Report $previous, Report $current ): array {
+	private function newsNames( ?Report $previous, Report $current, bool $securityOnly = false ): array {
 		return array_map(
 			static fn ( CheckResult $r ) => $r->component->name,
-			( new UpdateNotifier() )->getNews( $previous, $current )
+			( new UpdateNotifier( $this->createNoOpMock( Settings::class ) ) )
+				->getNews( $previous, $current, $securityOnly )
 		);
 	}
 
@@ -48,7 +50,7 @@ class UpdateNotifierTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame(
 			[ 'ConfirmEdit', 'Echo' ],
-			self::newsNames( null, $current ),
+			$this->newsNames( null, $current ),
 			'Security first; modules are reported through their extension'
 		);
 	}
@@ -57,20 +59,35 @@ class UpdateNotifierTest extends MediaWikiUnitTestCase {
 		$previous = self::report( [ 'Echo' => CheckResult::OUTDATED, 'Cite' => CheckResult::CURRENT ] );
 		$current = self::report( [ 'Echo' => CheckResult::OUTDATED, 'Cite' => CheckResult::OUTDATED ] );
 
-		$this->assertSame( [ 'Cite' ], self::newsNames( $previous, $current ) );
+		$this->assertSame( [ 'Cite' ], $this->newsNames( $previous, $current ) );
 	}
 
 	public function testBecomingASecurityUpdateIsNews() {
 		$previous = self::report( [ 'Echo' => CheckResult::OUTDATED ] );
 		$current = self::report( [ 'Echo' => CheckResult::SECURITY ] );
 
-		$this->assertSame( [ 'Echo' ], self::newsNames( $previous, $current ) );
+		$this->assertSame( [ 'Echo' ], $this->newsNames( $previous, $current ) );
 	}
 
 	public function testResolvedProblemsAreNotNews() {
 		$previous = self::report( [ 'Echo' => CheckResult::SECURITY ] );
 		$current = self::report( [ 'Echo' => CheckResult::CURRENT ] );
 
-		$this->assertSame( [], self::newsNames( $previous, $current ) );
+		$this->assertSame( [], $this->newsNames( $previous, $current ) );
+	}
+
+	public function testSecurityOnly() {
+		$previous = self::report( [ 'Echo' => CheckResult::OUTDATED, 'Cite' => CheckResult::CURRENT ] );
+		$current = self::report( [
+			'Echo' => CheckResult::SECURITY,
+			'Cite' => CheckResult::OUTDATED,
+			'Gadgets' => CheckResult::UNSUPPORTED,
+		] );
+
+		$this->assertSame(
+			[ 'Echo' ],
+			$this->newsNames( $previous, $current, true ),
+			'An update that became a security update is news; other updates are left out'
+		);
 	}
 }

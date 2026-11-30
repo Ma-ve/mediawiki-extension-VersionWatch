@@ -33,7 +33,7 @@ It is meant for wikis that are not run from a deployment pipeline, such as wikis
 * It '''warns''' when an update needs a newer PHP or MediaWiki than the wiki has.
 * It checks whether the installed extensions and skins are '''ready for the newest MediaWiki release'''.
 * Extensions bundled with MediaWiki are checked against the exact commit their release shipped.
-* With [[Extension:Echo|Echo]], users with the <code>versionwatch</code> right get a '''notification''' when something newly needs attention.
+* With [[Extension:Echo|Echo]], users with the <code>versionwatch</code> right get a '''notification''' when something newly needs attention, or, if the wiki chooses, only for security updates.
 * A maintenance script for cron, which only prints something when there is something to do.
 * An '''API module''' for monitoring tools.
 

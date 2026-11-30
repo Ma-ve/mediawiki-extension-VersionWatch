@@ -2,6 +2,7 @@
 
 namespace MediaWiki\Extension\VersionWatch\Tests\Integration;
 
+use InvalidArgumentException;
 use MediaWiki\Content\JsonContent;
 use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWiki\Revision\SlotRecord;
@@ -99,5 +100,34 @@ class SettingsTest extends MediaWikiIntegrationTestCase {
 		);
 
 		$this->assertSame( [], $this->newSettings()->getRepositories() );
+	}
+
+	public function testNotifications() {
+		$sysop = $this->getTestSysop()->getAuthority();
+		$this->assertSame( Settings::NOTIFY_ALL, $this->newSettings()->getNotifications(), 'All by default' );
+
+		$this->newSettings()->setRepository( 'Tabber', false, $sysop, 'Skip Tabber' );
+		$this->assertStatusGood(
+			$this->newSettings()->setNotifications( Settings::NOTIFY_SECURITY, $sysop, 'Security only' )
+		);
+
+		$this->assertSame( Settings::NOTIFY_SECURITY, $this->newSettings()->getNotifications() );
+		$this->assertSame( [ 'Tabber' => false ], $this->newSettings()->getRepositories(), 'Repositories are kept' );
+		$this->assertStringStartsWith( "{\n\t\"notifications\": \"security\"", $this->getPageText() );
+	}
+
+	public function testUnknownNotificationsValueMeansAll() {
+		$this->editPage(
+			$this->newSettings()->getTitle(),
+			new JsonContent( '{ "notifications": "sometimes" }' )
+		);
+
+		$this->assertSame( Settings::NOTIFY_ALL, $this->newSettings()->getNotifications() );
+		$this->assertSame( [], $this->newSettings()->getRepositories() );
+	}
+
+	public function testRejectsUnknownNotificationsValue() {
+		$this->expectException( InvalidArgumentException::class );
+		$this->newSettings()->setNotifications( 'sometimes', $this->getTestSysop()->getAuthority(), 'Sometimes' );
 	}
 }
