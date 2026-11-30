@@ -17,13 +17,13 @@ use StatusValue;
 use stdClass;
 
 /**
- * Per-extension settings for where to look up upstream code.
+ * The wiki's VersionWatch settings, such as where to look up each extension's upstream code.
  *
  * They are kept as JSON on MediaWiki:VersionWatch.json, so every change has page history,
  * shows up in recent changes and can be reverted. The page maps an extension or skin name
  * to false (do not check it) or to an array with 'gerrit' or 'github' and/or 'branch'.
  */
-class RepositorySettings {
+class Settings {
 
 	public const PAGE_NAME = 'VersionWatch.json';
 
@@ -52,7 +52,7 @@ class RepositorySettings {
 	 * @return array<string,mixed> Settings keyed by extension or skin name. Values are not
 	 *  validated, since the page can be edited by hand; RepositoryResolver does that.
 	 */
-	public function getAll(): array {
+	public function getRepositories(): array {
 		$this->settings ??= self::decode(
 			$this->revisionLookup->getRevisionByTitle( $this->getTitle() )?->getContent( SlotRecord::MAIN )
 		);
@@ -63,12 +63,12 @@ class RepositorySettings {
 	 * @param string $name Extension or skin name
 	 * @return mixed Null if there is no setting
 	 */
-	public function get( string $name ) {
-		return $this->getAll()[$name] ?? null;
+	public function getRepository( string $name ) {
+		return $this->getRepositories()[$name] ?? null;
 	}
 
 	public function getResolver(): RepositoryResolver {
-		return new RepositoryResolver( $this->getAll(), $this->releaseBranch );
+		return new RepositoryResolver( $this->getRepositories(), $this->releaseBranch );
 	}
 
 	/**
@@ -80,7 +80,27 @@ class RepositorySettings {
 	 * @param string $summary Edit summary
 	 * @return StatusValue
 	 */
-	public function set( string $name, $setting, Authority $performer, string $summary ): StatusValue {
+	public function setRepository( string $name, $setting, Authority $performer, string $summary ): StatusValue {
+		return $this->update( $performer, $summary, static function ( array $settings ) use ( $name, $setting ) {
+			if ( $setting === null ) {
+				unset( $settings[$name] );
+			} else {
+				$settings[$name] = $setting;
+			}
+			ksort( $settings, SORT_STRING | SORT_FLAG_CASE );
+			return $settings;
+		} );
+	}
+
+	/**
+	 * Edit the settings page.
+	 *
+	 * @param Authority $performer
+	 * @param string $summary Edit summary
+	 * @param callable(array):array $change Gets the stored settings and returns the new ones
+	 * @return StatusValue
+	 */
+	private function update( Authority $performer, string $summary, callable $change ): StatusValue {
 		$title = $this->getTitle();
 		$permissionStatus = PermissionStatus::newEmpty();
 		if ( !$performer->authorizeWrite( 'edit', $title, $permissionStatus ) ) {
@@ -89,14 +109,8 @@ class RepositorySettings {
 
 		$updater = $this->wikiPageFactory->newFromTitle( $title )->newPageUpdater( $performer );
 		// Start from the revision the update will be based on, so concurrent changes to
-		// other extensions are kept.
-		$settings = self::decode( $updater->grabParentRevision()?->getContent( SlotRecord::MAIN ) );
-		if ( $setting === null ) {
-			unset( $settings[$name] );
-		} else {
-			$settings[$name] = $setting;
-		}
-		ksort( $settings, SORT_STRING | SORT_FLAG_CASE );
+		// other settings are kept.
+		$settings = $change( self::decode( $updater->grabParentRevision()?->getContent( SlotRecord::MAIN ) ) );
 
 		$json = FormatJson::encode( $settings ?: new stdClass(), "\t", FormatJson::ALL_OK );
 		$updater->setContent( SlotRecord::MAIN, new JsonContent( $json ) );

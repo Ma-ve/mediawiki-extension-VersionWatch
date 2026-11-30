@@ -5,8 +5,8 @@ use MediaWiki\Extension\VersionWatch\InstalledComponents;
 use MediaWiki\Extension\VersionWatch\Notifications\UpdateNotifier;
 use MediaWiki\Extension\VersionWatch\ReportStore;
 use MediaWiki\Extension\VersionWatch\RepositoryResolver;
-use MediaWiki\Extension\VersionWatch\RepositorySettings;
 use MediaWiki\Extension\VersionWatch\Requirements;
+use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWiki\Extension\VersionWatch\Source\GerritSource;
 use MediaWiki\Extension\VersionWatch\Source\GitHubSource;
 use MediaWiki\Extension\VersionWatch\Source\ReleaseCycleSource;
@@ -40,8 +40,8 @@ return [
 		return new ReportStore( $services->getMainObjectStash() );
 	},
 
-	'VersionWatch.RepositorySettings' => static function ( MediaWikiServices $services ): RepositorySettings {
-		return new RepositorySettings(
+	'VersionWatch.Settings' => static function ( MediaWikiServices $services ): Settings {
+		return new Settings(
 			$services->getRevisionLookup(),
 			$services->getWikiPageFactory(),
 			$services->getTitleFactory(),
@@ -64,7 +64,7 @@ return [
 
 		return new VersionChecker(
 			$services->get( 'VersionWatch.InstalledComponents' ),
-			$services->get( 'VersionWatch.RepositorySettings' ),
+			$services->get( 'VersionWatch.Settings' ),
 			new ReleaseCycleSource( $httpRequestFactory ),
 			$gerritSource,
 			$gitHubSource,

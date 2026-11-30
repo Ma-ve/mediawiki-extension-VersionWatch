@@ -11,7 +11,7 @@ use MediaWiki\Extension\VersionWatch\Report;
 use MediaWiki\Extension\VersionWatch\ReportStore;
 use MediaWiki\Extension\VersionWatch\Repository;
 use MediaWiki\Extension\VersionWatch\RepositoryResolver;
-use MediaWiki\Extension\VersionWatch\RepositorySettings;
+use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWiki\Extension\VersionWatch\Upgrade\UpgradeReport;
 use MediaWiki\Extension\VersionWatch\Upgrade\UpgradeResult;
 use MediaWiki\Html\Html;
@@ -54,7 +54,7 @@ class SpecialVersionWatch extends SpecialPage {
 		private readonly CheckRunner $checkRunner,
 		private readonly ReportStore $reportStore,
 		private readonly InstalledComponents $installedComponents,
-		private readonly RepositorySettings $repositorySettings,
+		private readonly Settings $settings,
 	) {
 		parent::__construct( 'VersionWatch' );
 	}
@@ -150,7 +150,7 @@ class SpecialVersionWatch extends SpecialPage {
 		}
 		$out->addHTML( Html::rawElement( 'p', [], $summary->parse() ) );
 
-		$resolver = $this->repositorySettings->getResolver();
+		$resolver = $this->settings->getResolver();
 		foreach ( self::SECTIONS as $heading => $types ) {
 			$rows = array_filter(
 				$results,
@@ -458,7 +458,7 @@ class SpecialVersionWatch extends SpecialPage {
 			$html = $this->msg( 'versionwatch-repository-invalid' )->escaped();
 		}
 
-		if ( $this->getAuthority()->probablyCan( 'edit', $this->repositorySettings->getTitle() ) ) {
+		if ( $this->getAuthority()->probablyCan( 'edit', $this->settings->getTitle() ) ) {
 			$link = $this->getLinkRenderer()->makeKnownLink(
 				$this->getPageTitle( $component->name ),
 				$this->msg( 'versionwatch-repository-change' )->text()
@@ -488,7 +488,7 @@ class SpecialVersionWatch extends SpecialPage {
 			return;
 		}
 
-		$settingsTitle = $this->repositorySettings->getTitle();
+		$settingsTitle = $this->settings->getTitle();
 		$permissionStatus = PermissionStatus::newEmpty();
 		if ( !$this->getAuthority()->definitelyCan( 'edit', $settingsTitle, $permissionStatus ) ) {
 			throw new PermissionsError( 'edit', $permissionStatus );
@@ -498,7 +498,7 @@ class SpecialVersionWatch extends SpecialPage {
 		$out->setPageTitleMsg( $this->msg( 'versionwatch-settings-title' )->plaintextParams( $component->name ) );
 		$out->addWikiMsg( 'versionwatch-settings-intro', wfEscapeWikiText( $component->name ) );
 
-		$resolver = $this->repositorySettings->getResolver();
+		$resolver = $this->settings->getResolver();
 		try {
 			$resolver->resolve( $component );
 		} catch ( InvalidSettingException ) {
@@ -506,7 +506,7 @@ class SpecialVersionWatch extends SpecialPage {
 		}
 		$default = $resolver->getDefault( $component );
 		[ $source, $path, $branch ] = $this->getFormDefaults(
-			$this->repositorySettings->get( $component->name ) ?? $resolver->getKnown( $component )
+			$this->settings->getRepository( $component->name ) ?? $resolver->getKnown( $component )
 		);
 
 		$form = HTMLForm::factory( 'ooui', [
@@ -615,7 +615,7 @@ class SpecialVersionWatch extends SpecialPage {
 			], 'strlen' ) ?: null;
 		}
 
-		$status = $this->repositorySettings->set(
+		$status = $this->settings->setRepository(
 			$component->name,
 			$setting,
 			$this->getAuthority(),

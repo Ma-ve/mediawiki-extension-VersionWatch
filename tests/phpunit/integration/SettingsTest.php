@@ -3,22 +3,22 @@
 namespace MediaWiki\Extension\VersionWatch\Tests\Integration;
 
 use MediaWiki\Content\JsonContent;
-use MediaWiki\Extension\VersionWatch\RepositorySettings;
+use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWiki\Revision\SlotRecord;
 use MediaWikiIntegrationTestCase;
 
 /**
  * @group Database
- * @covers \MediaWiki\Extension\VersionWatch\RepositorySettings
+ * @covers \MediaWiki\Extension\VersionWatch\Settings
  */
-class RepositorySettingsTest extends MediaWikiIntegrationTestCase {
+class SettingsTest extends MediaWikiIntegrationTestCase {
 
 	/**
 	 * A new instance for each read, since an instance keeps what it read.
 	 */
-	private function newSettings(): RepositorySettings {
+	private function newSettings(): Settings {
 		$services = $this->getServiceContainer();
-		return new RepositorySettings(
+		return new Settings(
 			$services->getRevisionLookup(),
 			$services->getWikiPageFactory(),
 			$services->getTitleFactory(),
@@ -33,44 +33,44 @@ class RepositorySettingsTest extends MediaWikiIntegrationTestCase {
 	}
 
 	public function testEmptyWithoutPage() {
-		$this->assertSame( [], $this->newSettings()->getAll() );
-		$this->assertNull( $this->newSettings()->get( 'Echo' ) );
+		$this->assertSame( [], $this->newSettings()->getRepositories() );
+		$this->assertNull( $this->newSettings()->getRepository( 'Echo' ) );
 	}
 
 	public function testSetAndRemove() {
 		$sysop = $this->getTestSysop()->getAuthority();
 
-		$this->assertStatusGood( $this->newSettings()->set( 'Tabber', false, $sysop, 'Skip Tabber' ) );
+		$this->assertStatusGood( $this->newSettings()->setRepository( 'Tabber', false, $sysop, 'Skip Tabber' ) );
 		$this->assertStatusGood(
-			$this->newSettings()->set( 'GTag', [ 'github' => 'example/GTag' ], $sysop, 'Set GTag' )
+			$this->newSettings()->setRepository( 'GTag', [ 'github' => 'example/GTag' ], $sysop, 'Set GTag' )
 		);
 
 		$this->assertSame(
 			[ 'GTag' => [ 'github' => 'example/GTag' ], 'Tabber' => false ],
-			$this->newSettings()->getAll(),
+			$this->newSettings()->getRepositories(),
 			'Entries are kept and sorted by name'
 		);
 		$this->assertStringContainsString( "\t\"GTag\"", $this->getPageText(), 'Stored as readable JSON' );
 
-		$this->assertStatusGood( $this->newSettings()->set( 'GTag', null, $sysop, 'Reset GTag' ) );
-		$this->assertSame( [ 'Tabber' => false ], $this->newSettings()->getAll() );
+		$this->assertStatusGood( $this->newSettings()->setRepository( 'GTag', null, $sysop, 'Reset GTag' ) );
+		$this->assertSame( [ 'Tabber' => false ], $this->newSettings()->getRepositories() );
 	}
 
 	public function testRemovingLastEntryLeavesEmptyObject() {
 		$sysop = $this->getTestSysop()->getAuthority();
-		$this->newSettings()->set( 'Tabber', false, $sysop, 'Skip Tabber' );
-		$this->newSettings()->set( 'Tabber', null, $sysop, 'Reset Tabber' );
+		$this->newSettings()->setRepository( 'Tabber', false, $sysop, 'Skip Tabber' );
+		$this->newSettings()->setRepository( 'Tabber', null, $sysop, 'Reset Tabber' );
 
 		$this->assertSame( '{}', $this->getPageText() );
 	}
 
 	public function testRequiresPermissionToEditThePage() {
-		$status = $this->newSettings()->set(
+		$status = $this->newSettings()->setRepository(
 			'Tabber', false, $this->getTestUser()->getAuthority(), 'Skip Tabber'
 		);
 
 		$this->assertStatusNotOK( $status );
-		$this->assertSame( [], $this->newSettings()->getAll() );
+		$this->assertSame( [], $this->newSettings()->getRepositories() );
 	}
 
 	public function testIgnoresPageThatIsNotJson() {
@@ -79,6 +79,6 @@ class RepositorySettingsTest extends MediaWikiIntegrationTestCase {
 			new JsonContent( '"just a string"' )
 		);
 
-		$this->assertSame( [], $this->newSettings()->getAll() );
+		$this->assertSame( [], $this->newSettings()->getRepositories() );
 	}
 }

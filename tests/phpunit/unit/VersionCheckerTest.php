@@ -6,7 +6,7 @@ use MediaWiki\Extension\VersionWatch\CheckResult;
 use MediaWiki\Extension\VersionWatch\Component;
 use MediaWiki\Extension\VersionWatch\InstalledComponents;
 use MediaWiki\Extension\VersionWatch\RepositoryResolver;
-use MediaWiki\Extension\VersionWatch\RepositorySettings;
+use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWiki\Extension\VersionWatch\Source\GerritSource;
 use MediaWiki\Extension\VersionWatch\Source\GitHubSource;
 use MediaWiki\Extension\VersionWatch\Source\ReleaseCycleSource;
@@ -32,8 +32,8 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 		$installedComponents = $this->createMock( InstalledComponents::class );
 		$installedComponents->method( 'get' )->willReturn( $installed );
 
-		$repositorySettings = $this->createMock( RepositorySettings::class );
-		$repositorySettings->method( 'getResolver' )->willReturn( new RepositoryResolver( $settings, 'REL1_43' ) );
+		$wikiSettings = $this->createMock( Settings::class );
+		$wikiSettings->method( 'getResolver' )->willReturn( new RepositoryResolver( $settings, 'REL1_43' ) );
 
 		$releaseCycleSource = $this->createMock( ReleaseCycleSource::class );
 		$releaseCycleSource->method( 'check' )->willReturn( [] );
@@ -51,7 +51,7 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 		} );
 
 		( new VersionChecker(
-			$installedComponents, $repositorySettings, $releaseCycleSource, $gerritSource, $gitHubSource
+			$installedComponents, $wikiSettings, $releaseCycleSource, $gerritSource, $gitHubSource
 		) )->run();
 		return $checked;
 	}
@@ -96,15 +96,15 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 			new Component( Component::CORE, 'MediaWiki', '1.43.12' ),
 			new Component( Component::EXTENSION, 'Echo', null, self::ECHO_COMMIT ),
 		] );
-		$repositorySettings = $this->createMock( RepositorySettings::class );
-		$repositorySettings->method( 'getResolver' )->willReturn( new RepositoryResolver( [], 'REL1_43' ) );
+		$wikiSettings = $this->createMock( Settings::class );
+		$wikiSettings->method( 'getResolver' )->willReturn( new RepositoryResolver( [], 'REL1_43' ) );
 		$gerritSource = $this->createMock( GerritSource::class );
 		$gerritSource->expects( $this->never() )->method( 'getBundledCommits' );
 		$gerritSource->method( 'check' )->willReturn( [] );
 
 		( new VersionChecker(
 			$installedComponents,
-			$repositorySettings,
+			$wikiSettings,
 			$this->createMock( ReleaseCycleSource::class ),
 			$gerritSource,
 			$this->createMock( GitHubSource::class )
@@ -123,8 +123,8 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 			$confirmEdit,
 			$turnstile,
 		] );
-		$repositorySettings = $this->createMock( RepositorySettings::class );
-		$repositorySettings->method( 'getResolver' )->willReturn( new RepositoryResolver( [], 'REL1_43' ) );
+		$wikiSettings = $this->createMock( Settings::class );
+		$wikiSettings->method( 'getResolver' )->willReturn( new RepositoryResolver( [], 'REL1_43' ) );
 		$gerritSource = $this->createMock( GerritSource::class );
 		$gerritSource->method( 'check' )->willReturnCallback( function ( array $targets ) use ( $confirmEdit ) {
 			$this->assertSame( [ 'ConfirmEdit' ], array_map( static fn ( $t ) => $t[0]->name, $targets ),
@@ -136,7 +136,7 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 
 		$report = ( new VersionChecker(
 			$installedComponents,
-			$repositorySettings,
+			$wikiSettings,
 			$this->createMock( ReleaseCycleSource::class ),
 			$gerritSource,
 			$this->createMock( GitHubSource::class )
@@ -161,8 +161,8 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 	private function checkCore( CheckResult $coreResult, ?array $securityFixes ): CheckResult {
 		$installedComponents = $this->createMock( InstalledComponents::class );
 		$installedComponents->method( 'get' )->willReturn( [ $coreResult->component ] );
-		$repositorySettings = $this->createMock( RepositorySettings::class );
-		$repositorySettings->method( 'getResolver' )->willReturn( new RepositoryResolver( [], 'REL1_43' ) );
+		$wikiSettings = $this->createMock( Settings::class );
+		$wikiSettings->method( 'getResolver' )->willReturn( new RepositoryResolver( [], 'REL1_43' ) );
 		$releaseCycleSource = $this->createMock( ReleaseCycleSource::class );
 		$releaseCycleSource->method( 'check' )->willReturn( [ $coreResult ] );
 		$gerritSource = $this->createMock( GerritSource::class );
@@ -171,7 +171,7 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 
 		$report = ( new VersionChecker(
 			$installedComponents,
-			$repositorySettings,
+			$wikiSettings,
 			$releaseCycleSource,
 			$gerritSource,
 			$this->createMock( GitHubSource::class )
