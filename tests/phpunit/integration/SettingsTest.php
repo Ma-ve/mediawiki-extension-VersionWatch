@@ -50,7 +50,11 @@ class SettingsTest extends MediaWikiIntegrationTestCase {
 			$this->newSettings()->getRepositories(),
 			'Entries are kept and sorted by name'
 		);
-		$this->assertStringContainsString( "\t\"GTag\"", $this->getPageText(), 'Stored as readable JSON' );
+		$this->assertStringContainsString(
+			"\t\"repositories\": {\n\t\t\"GTag\"",
+			$this->getPageText(),
+			'Stored as readable JSON'
+		);
 
 		$this->assertStatusGood( $this->newSettings()->setRepository( 'GTag', null, $sysop, 'Reset GTag' ) );
 		$this->assertSame( [ 'Tabber' => false ], $this->newSettings()->getRepositories() );
@@ -61,7 +65,22 @@ class SettingsTest extends MediaWikiIntegrationTestCase {
 		$this->newSettings()->setRepository( 'Tabber', false, $sysop, 'Skip Tabber' );
 		$this->newSettings()->setRepository( 'Tabber', null, $sysop, 'Reset Tabber' );
 
-		$this->assertSame( '{}', $this->getPageText() );
+		$this->assertSame( "{\n\t\"repositories\": {}\n}", $this->getPageText() );
+	}
+
+	public function testReadsAndUpgradesPageWithOnlyRepositories() {
+		$this->editPage(
+			$this->newSettings()->getTitle(),
+			new JsonContent( '{ "Tabber": false }' )
+		);
+		$this->assertSame( [ 'Tabber' => false ], $this->newSettings()->getRepositories() );
+
+		$this->newSettings()->setRepository( 'GTag', false, $this->getTestSysop()->getAuthority(), 'Skip GTag' );
+		$this->assertSame(
+			[ 'repositories' => [ 'GTag' => false, 'Tabber' => false ] ],
+			json_decode( $this->getPageText(), true ),
+			'Saving moves the existing entries under "repositories"'
+		);
 	}
 
 	public function testRequiresPermissionToEditThePage() {

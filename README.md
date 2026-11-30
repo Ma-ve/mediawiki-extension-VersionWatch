@@ -125,13 +125,15 @@ edited by hand:
 
 ```json
 {
-	"GTag": { "github": "owner/GTag" },
-	"MaveVariables": false,
-	"SomeExtension": { "branch": "master" }
+	"repositories": {
+		"GTag": { "github": "owner/GTag" },
+		"MaveVariables": false,
+		"SomeExtension": { "branch": "master" }
+	}
 }
 ```
 
-Each entry is keyed by the name passed to `wfLoadExtension()` and is either `false` (do not
+Each entry under `repositories` is keyed by the name passed to `wfLoadExtension()` and is either `false` (do not
 check) or an object with `gerrit` or `github` (the repository path) and/or `branch`. On GitHub
 the default branch is used unless `branch` is set.
 

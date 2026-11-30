@@ -20,12 +20,15 @@ use stdClass;
  * The wiki's VersionWatch settings, such as where to look up each extension's upstream code.
  *
  * They are kept as JSON on MediaWiki:VersionWatch.json, so every change has page history,
- * shows up in recent changes and can be reverted. The page maps an extension or skin name
- * to false (do not check it) or to an array with 'gerrit' or 'github' and/or 'branch'.
+ * shows up in recent changes and can be reverted. Under 'repositories', the page maps an
+ * extension or skin name to false (do not check it) or to an object with 'gerrit' or
+ * 'github' and/or 'branch'.
  */
 class Settings {
 
 	public const PAGE_NAME = 'VersionWatch.json';
+
+	private const REPOSITORIES = 'repositories';
 
 	/** @var array<string,mixed>|null */
 	private ?array $settings = null;
@@ -53,10 +56,7 @@ class Settings {
 	 *  validated, since the page can be edited by hand; RepositoryResolver does that.
 	 */
 	public function getRepositories(): array {
-		$this->settings ??= self::decode(
-			$this->revisionLookup->getRevisionByTitle( $this->getTitle() )?->getContent( SlotRecord::MAIN )
-		);
-		return $this->settings;
+		return $this->getAll()[self::REPOSITORIES];
 	}
 
 	/**
@@ -82,12 +82,13 @@ class Settings {
 	 */
 	public function setRepository( string $name, $setting, Authority $performer, string $summary ): StatusValue {
 		return $this->update( $performer, $summary, static function ( array $settings ) use ( $name, $setting ) {
+			$repositories = &$settings[self::REPOSITORIES];
 			if ( $setting === null ) {
-				unset( $settings[$name] );
+				unset( $repositories[$name] );
 			} else {
-				$settings[$name] = $setting;
+				$repositories[$name] = $setting;
 			}
-			ksort( $settings, SORT_STRING | SORT_FLAG_CASE );
+			ksort( $repositories, SORT_STRING | SORT_FLAG_CASE );
 			return $settings;
 		} );
 	}
@@ -112,7 +113,9 @@ class Settings {
 		// other settings are kept.
 		$settings = $change( self::decode( $updater->grabParentRevision()?->getContent( SlotRecord::MAIN ) ) );
 
-		$json = FormatJson::encode( $settings ?: new stdClass(), "\t", FormatJson::ALL_OK );
+		// An empty list of repositories is still an object.
+		$settings[self::REPOSITORIES] = $settings[self::REPOSITORIES] ?: new stdClass();
+		$json = FormatJson::encode( $settings, "\t", FormatJson::ALL_OK );
 		$updater->setContent( SlotRecord::MAIN, new JsonContent( $json ) );
 		$updater->saveRevision( CommentStoreComment::newUnsavedComment( $summary ) );
 		$this->settings = null;
@@ -120,11 +123,31 @@ class Settings {
 		return $updater->getStatus();
 	}
 
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function getAll(): array {
+		$this->settings ??= self::decode(
+			$this->revisionLookup->getRevisionByTitle( $this->getTitle() )?->getContent( SlotRecord::MAIN )
+		);
+		return $this->settings;
+	}
+
+	/**
+	 * @return array<string,mixed> The settings, with 'repositories' always an array
+	 */
 	private static function decode( ?Content $content ): array {
-		if ( !$content instanceof JsonContent ) {
-			return [];
+		$data = $content instanceof JsonContent ? json_decode( $content->getText(), true ) : null;
+		if ( !is_array( $data ) ) {
+			$data = [];
 		}
-		$data = json_decode( $content->getText(), true );
-		return is_array( $data ) ? $data : [];
+		// Up to 0.5.1 the page held only the repositories, keyed by extension name.
+		if ( !array_key_exists( self::REPOSITORIES, $data ) ) {
+			$data = [ self::REPOSITORIES => $data ];
+		}
+		if ( !is_array( $data[self::REPOSITORIES] ) ) {
+			$data[self::REPOSITORIES] = [];
+		}
+		return $data;
 	}
 }
