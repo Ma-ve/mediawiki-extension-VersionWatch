@@ -46,6 +46,25 @@ abstract class GitSource {
 	 */
 	abstract protected function getDownloadUrl( Component $component, Repository $repository ): ?string;
 
+	/**
+	 * A request for the newest release of the repository, on hosts that publish releases.
+	 *
+	 * @param Repository $repository
+	 * @return array|null Null if the host or the branch has no releases
+	 */
+	protected function releaseRequest( Repository $repository ): ?array {
+		return null;
+	}
+
+	/**
+	 * @param array $response
+	 * @return array{version:string,url:string}|null The release's version and where to download
+	 *  it, or null if there is no usable release
+	 */
+	protected function parseRelease( array $response ): ?array {
+		return null;
+	}
+
 	abstract protected function headRequest( Repository $repository ): array;
 
 	/**
@@ -96,6 +115,10 @@ abstract class GitSource {
 			}
 			// Also for git checkouts, to show which version the branch is at.
 			$requests["$i-manifest"] = $this->manifestRequest( $repository, $component->getManifestFile() );
+			$releaseRequest = $this->releaseRequest( $repository );
+			if ( $releaseRequest !== null ) {
+				$requests["$i-release"] = $releaseRequest;
+			}
 		}
 		$responses = $this->httpRequestFactory->createMultiClient()
 			->runMulti( $requests, [ 'maxConnsPerHost' => self::MAX_CONNECTIONS_PER_HOST ] );
@@ -108,7 +131,8 @@ abstract class GitSource {
 					$repository,
 					$responses["$i-head"]['response'],
 					$responses["$i-compare"]['response'] ?? null,
-					$responses["$i-manifest"]['response'] ?? null
+					$responses["$i-manifest"]['response'] ?? null,
+					$responses["$i-release"]['response'] ?? null
 				);
 			} catch ( LookupFailure $e ) {
 				$results[] = CheckResult::unknown( $component, $e->messageKey, $e->messageParams );
@@ -155,19 +179,23 @@ abstract class GitSource {
 		Repository $repository,
 		array $headResponse,
 		?array $compareResponse,
-		?array $manifestResponse
+		?array $manifestResponse,
+		?array $releaseResponse
 	): CheckResult {
 		// Parse the head first: a missing repository or branch explains everything else.
 		$head = $this->parseHead( $repository, $headResponse );
+		$release = $releaseResponse !== null ? $this->parseRelease( $releaseResponse ) : null;
 
 		if ( $component->commit !== null && $compareResponse !== null ) {
 			$behind = $this->parseCompare( $repository, $component->commit, $compareResponse );
 			return $this->evaluateCommits(
-				$component, $repository, $head, $behind, $this->getUpstreamManifest( $manifestResponse )
+				$component, $repository, $head, $behind, $this->getUpstreamManifest( $manifestResponse ), $release
 			);
 		}
 		if ( $component->version !== null && $manifestResponse !== null ) {
-			return $this->evaluateVersion( $component, $repository, $head, $this->parseManifest( $manifestResponse ) );
+			return $this->evaluateVersion(
+				$component, $repository, $head, $this->parseManifest( $manifestResponse ), $release
+			);
 		}
 		throw new LookupFailure( 'versionwatch-note-no-version' );
 	}
@@ -192,7 +220,8 @@ abstract class GitSource {
 		Repository $repository,
 		array $head,
 		array $behind,
-		array $manifest
+		array $manifest,
+		?array $release
 	): CheckResult {
 		$upstreamVersion = is_string( $manifest['version'] ?? null ) ? $manifest['version'] : null;
 		$counted = array_values( array_filter(
@@ -245,7 +274,9 @@ abstract class GitSource {
 			latestCommit: $head['sha'],
 			changes: $changes,
 			changesUrl: $relevant > 0 ? $repository->getChangesUrl( (string)$component->commit ) : null,
-			downloadUrl: $relevant > 0 ? $this->getDownloadUrl( $component, $repository ) : null,
+			downloadUrl: $relevant > 0
+				? $this->chooseDownloadUrl( $component, $repository, $upstreamVersion, $release )
+				: null,
 			unmetRequirements: $relevant > 0 ? $this->getUnmetRequirements( $manifest ) : []
 		);
 	}
@@ -265,7 +296,8 @@ abstract class GitSource {
 		Component $component,
 		Repository $repository,
 		array $head,
-		array $manifest
+		array $manifest,
+		?array $release
 	): CheckResult {
 		$latest = $manifest['version'] ?? null;
 		if ( !is_string( $latest ) ) {
@@ -280,9 +312,33 @@ abstract class GitSource {
 			latest: $latest,
 			latestDate: $head['date'],
 			latestCommit: $head['sha'],
-			downloadUrl: $status === CheckResult::OUTDATED ? $this->getDownloadUrl( $component, $repository ) : null,
+			downloadUrl: $status === CheckResult::OUTDATED
+				? $this->chooseDownloadUrl( $component, $repository, $latest, $release )
+				: null,
 			unmetRequirements: $status === CheckResult::OUTDATED ? $this->getUnmetRequirements( $manifest ) : []
 		);
+	}
+
+	/**
+	 * The release's download when it has the version on the branch, since that is packaged
+	 * for installing; otherwise the code on the branch.
+	 *
+	 * @param Component $component
+	 * @param Repository $repository
+	 * @param string|null $upstreamVersion Version in the branch's extension.json or skin.json
+	 * @param array{version:string,url:string}|null $release Newest release
+	 * @return string|null
+	 */
+	private function chooseDownloadUrl(
+		Component $component,
+		Repository $repository,
+		?string $upstreamVersion,
+		?array $release
+	): ?string {
+		if ( $release !== null && $upstreamVersion !== null && $release['version'] === $upstreamVersion ) {
+			return $release['url'];
+		}
+		return $this->getDownloadUrl( $component, $repository );
 	}
 
 	/**

@@ -56,8 +56,9 @@ status is *Security update*, which is listed first. The details list the fixes.
 
 For extensions compared by commit, *Show changes* lists the changes that count, with links to
 each one and to the full history. Outdated rows link to a download: ExtensionDistributor or
-SkinDistributor on mediawiki.org for Wikimedia-hosted extensions and skins, a zip of the branch
-for GitHub, and the download page for MediaWiki itself.
+SkinDistributor on mediawiki.org for Wikimedia-hosted extensions and skins, and the download
+page for MediaWiki itself. For GitHub, it is the newest release when that has the latest version
+(the zip attached to it, or else the release page), and otherwise a zip of the branch.
 
 If the update needs a newer PHP or MediaWiki than the wiki has, according to the `requires` in
 its `extension.json` or `skin.json`, that is shown too.
@@ -149,7 +150,7 @@ or `github` (the repository path) and/or `branch`. On GitHub the default branch 
 
 Without a token, GitHub allows 60 API requests per hour per IP address, shared with
 everyone else on that IP address, which can be a problem on shared hosting. Each GitHub-hosted
-extension needs up to two requests per check. A
+extension needs up to three requests per check. A
 [fine-grained token](https://github.com/settings/personal-access-tokens) with no
 permissions is enough.
 
