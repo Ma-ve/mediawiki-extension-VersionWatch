@@ -16,7 +16,7 @@ class VersionChecker {
 
 	public function __construct(
 		private readonly InstalledComponents $installedComponents,
-		private readonly RepositorySettings $repositorySettings,
+		private readonly Settings $settings,
 		private readonly ReleaseCycleSource $releaseCycleSource,
 		private readonly GerritSource $gerritSource,
 		private readonly GitHubSource $gitHubSource,
@@ -32,7 +32,7 @@ class VersionChecker {
 		$skipped = [];
 		$modules = [];
 		$coreVersion = null;
-		$resolver = $this->repositorySettings->getResolver();
+		$resolver = $this->settings->getResolver();
 
 		foreach ( $this->installedComponents->get() as $component ) {
 			if ( $component->type === Component::CORE ) {

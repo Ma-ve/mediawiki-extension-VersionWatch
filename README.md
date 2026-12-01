@@ -56,8 +56,9 @@ status is *Security update*, which is listed first. The details list the fixes.
 
 For extensions compared by commit, *Show changes* lists the changes that count, with links to
 each one and to the full history. Outdated rows link to a download: ExtensionDistributor or
-SkinDistributor on mediawiki.org for Wikimedia-hosted extensions and skins, a zip of the branch
-for GitHub, and the download page for MediaWiki itself.
+SkinDistributor on mediawiki.org for Wikimedia-hosted extensions and skins, and the download
+page for MediaWiki itself. For GitHub, it is the newest release when that has the latest version
+(the zip attached to it, or else the release page), and otherwise a zip of the branch.
 
 If the update needs a newer PHP or MediaWiki than the wiki has, according to the `requires` in
 its `extension.json` or `skin.json`, that is shown too.
@@ -109,6 +110,10 @@ attention, or that became a security update. Something already reported is not r
 Notifications are on the web and by email by default; users can change that in their
 preferences under *Software updates*. Without Echo, nothing changes.
 
+To be notified about security updates only, choose *Security updates only* under
+*Notifications* at the bottom of `Special:VersionWatch`. This applies to the whole wiki, and
+leaves out ordinary updates and software that reaches the end of its support.
+
 ## Where extensions are looked up
 
 By default an extension or skin is looked up on Wikimedia Gerrit, on the release branch
@@ -125,15 +130,19 @@ edited by hand:
 
 ```json
 {
-	"GTag": { "github": "owner/GTag" },
-	"MaveVariables": false,
-	"SomeExtension": { "branch": "master" }
+	"notifications": "all",
+	"repositories": {
+		"GTag": { "github": "owner/GTag" },
+		"MaveVariables": false,
+		"SomeExtension": { "branch": "master" }
+	}
 }
 ```
 
-Each entry is keyed by the name passed to `wfLoadExtension()` and is either `false` (do not
-check) or an object with `gerrit` or `github` (the repository path) and/or `branch`. On GitHub
-the default branch is used unless `branch` is set.
+`notifications` is `all` or `security`. Each entry under `repositories` is keyed by the name
+passed to `wfLoadExtension()` and is either `false` (do not check) or an object with `gerrit`
+or `github` (the repository path) and/or `branch`. On GitHub the default branch is used unless
+`branch` is set.
 
 ## Configuration
 
@@ -141,7 +150,7 @@ the default branch is used unless `branch` is set.
 
 Without a token, GitHub allows 60 API requests per hour per IP address, shared with
 everyone else on that IP address, which can be a problem on shared hosting. Each GitHub-hosted
-extension needs up to two requests per check. A
+extension needs up to three requests per check. A
 [fine-grained token](https://github.com/settings/personal-access-tokens) with no
 permissions is enough.
 

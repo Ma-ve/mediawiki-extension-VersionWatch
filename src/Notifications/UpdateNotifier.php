@@ -5,12 +5,14 @@ namespace MediaWiki\Extension\VersionWatch\Notifications;
 use MediaWiki\Extension\Notifications\Model\Event;
 use MediaWiki\Extension\VersionWatch\CheckResult;
 use MediaWiki\Extension\VersionWatch\Report;
+use MediaWiki\Extension\VersionWatch\Settings;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\User\User;
 
 /**
  * Notifies the users who can see Special:VersionWatch through Echo, when a check finds
- * something that needs attention which the previous check did not.
+ * something that needs attention which the previous check did not. The wiki can limit that
+ * to security updates.
  *
  * Only used when Echo is installed.
  */
@@ -24,8 +26,17 @@ class UpdateNotifier {
 	/** Users notified at most, so a misconfigured right cannot notify the whole wiki. */
 	private const MAX_RECIPIENTS = 500;
 
+	public function __construct(
+		private readonly Settings $settings,
+	) {
+	}
+
 	public function notify( ?Report $previous, Report $current ): void {
-		$news = $this->getNews( $previous, $current );
+		$news = $this->getNews(
+			$previous,
+			$current,
+			$this->settings->getNotifications() === Settings::NOTIFY_SECURITY
+		);
 		if ( !$news ) {
 			return;
 		}
@@ -47,9 +58,10 @@ class UpdateNotifier {
 	 *
 	 * @param Report|null $previous
 	 * @param Report $current
+	 * @param bool $securityOnly Leave out everything but security updates
 	 * @return CheckResult[]
 	 */
-	public function getNews( ?Report $previous, Report $current ): array {
+	public function getNews( ?Report $previous, Report $current, bool $securityOnly = false ): array {
 		$before = [];
 		foreach ( $previous?->results ?? [] as $result ) {
 			if ( $result->needsAttention() ) {
@@ -59,9 +71,12 @@ class UpdateNotifier {
 
 		return array_values( array_filter(
 			$current->getSortedResults(),
-			static function ( CheckResult $result ) use ( $before ) {
+			static function ( CheckResult $result ) use ( $before, $securityOnly ) {
 				// A module inside another extension is reported through that extension.
 				if ( !$result->needsAttention() || $result->component->partOf !== null ) {
+					return false;
+				}
+				if ( $securityOnly && $result->status !== CheckResult::SECURITY ) {
 					return false;
 				}
 				$was = $before[$result->component->type][$result->component->name] ?? null;

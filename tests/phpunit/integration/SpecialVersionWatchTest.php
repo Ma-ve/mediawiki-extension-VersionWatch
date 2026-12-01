@@ -5,6 +5,8 @@ namespace MediaWiki\Extension\VersionWatch\Tests\Integration;
 use MediaWiki\Extension\VersionWatch\CheckResult;
 use MediaWiki\Extension\VersionWatch\Component;
 use MediaWiki\Extension\VersionWatch\Report;
+use MediaWiki\Extension\VersionWatch\Settings;
+use MediaWiki\Request\FauxRequest;
 use PermissionsError;
 use SpecialPageTestBase;
 use Wikimedia\ObjectCache\HashBagOStuff;
@@ -68,5 +70,25 @@ class SpecialVersionWatchTest extends SpecialPageTestBase {
 		$this->assertStringContainsString( '(versionwatch-status-security)', $html );
 		$this->assertStringContainsString( 'SECURITY: Fix &lt;script&gt;', $html, 'Commit subjects are escaped' );
 		$this->assertStringContainsString( 'target="_blank"', $html );
+	}
+
+	public function testNotificationSetting() {
+		$this->markTestSkippedIfExtensionNotLoaded( 'Echo' );
+		$sysop = $this->getTestSysop()->getAuthority();
+
+		[ $html ] = $this->executeSpecialPage( '', null, 'qqx', $sysop );
+		$this->assertStringContainsString( '(versionwatch-notifications-heading)', $html );
+
+		$request = new FauxRequest( [
+			'wpFormIdentifier' => 'notifications',
+			'wpnotifications' => Settings::NOTIFY_SECURITY,
+		], true );
+		// The edit token is added by executeSpecialPage().
+		$this->executeSpecialPage( '', $request, 'qqx', $sysop );
+
+		$this->assertSame(
+			Settings::NOTIFY_SECURITY,
+			$this->getServiceContainer()->get( 'VersionWatch.Settings' )->getNotifications()
+		);
 	}
 }

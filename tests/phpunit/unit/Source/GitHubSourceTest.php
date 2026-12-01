@@ -20,6 +20,7 @@ class GitHubSourceTest extends MediaWikiUnitTestCase {
 	private const HEAD_URL = 'https://api.github.com/repos/example/GTag/commits/HEAD';
 	private const COMPARE_URL = 'https://api.github.com/repos/example/GTag/compare/' . self::LOCAL_COMMIT . '...HEAD';
 	private const MANIFEST_URL = 'https://raw.githubusercontent.com/example/GTag/HEAD/extension.json';
+	private const RELEASE_URL = 'https://api.github.com/repos/example/GTag/releases/latest';
 
 	private const HEAD_RESPONSE = [
 		'sha' => 'fedcba9876543210fedcba9876543210fedcba98',
@@ -27,15 +28,23 @@ class GitHubSourceTest extends MediaWikiUnitTestCase {
 	];
 
 	/**
-	 * @param array $responses Responses by URL; the branch's extension.json defaults to missing
+	 * @param array $responses Responses by URL; the branch's extension.json and the newest
+	 *  release default to missing
 	 * @param string|null $token
+	 * @param string|null $commit Installed commit, or null for an install without git
+	 * @param string $branch
 	 */
-	private function check( array $responses, ?string $token = null ): CheckResult {
-		$responses += [ self::MANIFEST_URL => [ 'code' => 404 ] ];
+	private function check(
+		array $responses,
+		?string $token = null,
+		?string $commit = self::LOCAL_COMMIT,
+		string $branch = 'HEAD'
+	): CheckResult {
+		$responses += [ self::MANIFEST_URL => [ 'code' => 404 ], self::RELEASE_URL => [ 'code' => 404 ] ];
 		$source = new GitHubSource( $this->newHttpRequestFactory( $responses ), [ 'Translation updater bot' ], $token );
 		$results = $source->check( [ [
-			new Component( Component::EXTENSION, 'GTag', '1.3.0', self::LOCAL_COMMIT ),
-			new Repository( Repository::GITHUB, 'example/GTag', 'HEAD' ),
+			new Component( Component::EXTENSION, 'GTag', '1.3.0', $commit ),
+			new Repository( Repository::GITHUB, 'example/GTag', $branch ),
 		] ] );
 		return $results[0];
 	}
@@ -163,5 +172,50 @@ class GitHubSourceTest extends MediaWikiUnitTestCase {
 		] );
 
 		$this->assertSame( 'https://github.com/example/GTag/archive/HEAD.zip', $result->downloadUrl );
+	}
+
+	public static function provideReleaseDownload() {
+		$release = [
+			'tag_name' => 'v1.4.0',
+			'html_url' => 'https://github.com/example/GTag/releases/tag/v1.4.0',
+			'assets' => [
+				[ 'name' => 'checksums.txt', 'browser_download_url' => 'https://example.org/checksums.txt' ],
+				[ 'name' => 'GTag-1.4.0.zip', 'browser_download_url' => 'https://example.org/GTag-1.4.0.zip' ],
+			],
+		];
+		yield 'zip attached to the release' => [ $release, 'https://example.org/GTag-1.4.0.zip' ];
+		yield 'release page without a zip' => [
+			[ 'assets' => [] ] + $release,
+			'https://github.com/example/GTag/releases/tag/v1.4.0',
+		];
+		yield 'release of an older version' => [
+			[ 'tag_name' => '1.3.5' ] + $release,
+			'https://github.com/example/GTag/archive/HEAD.zip',
+		];
+	}
+
+	/**
+	 * @dataProvider provideReleaseDownload
+	 */
+	public function testDownloadIsNewestReleaseWithTheLatestVersion( array $release, string $expected ) {
+		$result = $this->check( [
+			self::HEAD_URL => self::json( self::HEAD_RESPONSE ),
+			self::MANIFEST_URL => self::json( [ 'name' => 'GTag', 'version' => '1.4.0' ] ),
+			self::RELEASE_URL => self::json( $release ),
+		], null, null );
+
+		$this->assertSame( CheckResult::OUTDATED, $result->status );
+		$this->assertSame( $expected, $result->downloadUrl );
+	}
+
+	public function testReleasesAreNotLookedUpForOtherBranches() {
+		$this->check( [
+			'https://api.github.com/repos/example/GTag/commits/develop' => self::json( self::HEAD_RESPONSE ),
+			'https://api.github.com/repos/example/GTag/compare/' . self::LOCAL_COMMIT . '...develop' =>
+				self::json( [ 'ahead_by' => 0, 'commits' => [] ] ),
+			'https://raw.githubusercontent.com/example/GTag/develop/extension.json' => [ 'code' => 404 ],
+		], null, self::LOCAL_COMMIT, 'develop' );
+
+		$this->assertArrayNotHasKey( self::RELEASE_URL, $this->sentRequests );
 	}
 }

@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 /**
  * Decides which repository and branch an extension or skin is compared against.
- * See RepositorySettings for the format of the settings.
+ * See Settings for the format of the settings.
  */
 class RepositoryResolver {
 

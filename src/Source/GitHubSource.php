@@ -35,6 +35,44 @@ class GitHubSource extends GitSource {
 		return "https://github.com/{$repository->path}/archive/" . rawurlencode( $repository->branch ) . '.zip';
 	}
 
+	protected function releaseRequest( Repository $repository ): ?array {
+		// Releases are made from the default branch, so they say nothing about other branches.
+		return $repository->isDefaultBranch() ? $this->apiRequest( "{$repository->path}/releases/latest" ) : null;
+	}
+
+	protected function parseRelease( array $response ): ?array {
+		// Without a release GitHub answers 404. Anything else only costs the nicer download.
+		if ( $response['code'] !== 200 ) {
+			return null;
+		}
+		$data = json_decode( $response['body'], true );
+		if (
+			!is_array( $data ) ||
+			!is_string( $data['tag_name'] ?? null ) ||
+			!is_string( $data['html_url'] ?? null )
+		) {
+			return null;
+		}
+		// Prefer a zip the maintainer attached, which is made for installing, over the release
+		// page. The archive of the tag GitHub makes would unpack to a directory named after the
+		// repository instead of the extension.
+		$url = $data['html_url'];
+		foreach ( $data['assets'] ?? [] as $asset ) {
+			if (
+				str_ends_with( $asset['name'] ?? '', '.zip' ) &&
+				is_string( $asset['browser_download_url'] ?? null )
+			) {
+				$url = $asset['browser_download_url'];
+				break;
+			}
+		}
+		return [
+			// Tags are often the version with a "v" in front.
+			'version' => preg_replace( '/^v(?=\d)/', '', $data['tag_name'] ),
+			'url' => $url,
+		];
+	}
+
 	protected function getHostName(): string {
 		return 'github.com';
 	}
