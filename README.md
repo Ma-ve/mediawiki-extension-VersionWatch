@@ -42,7 +42,7 @@ Sysops can also run a check at any time with the button on `Special:VersionWatch
 | Component | Compared against | Statuses |
 |---|---|---|
 | MediaWiki, PHP, MariaDB, MySQL, PostgreSQL, SQLite | Release data from [endoflife.date](https://endoflife.date) | *Update available* if a newer patch release exists on your branch; *Unsupported* once the branch reaches end of life |
-| Extensions and skins installed from git, or downloaded from ExtensionDistributor | The matching release branch (`REL1_43` on 1.43) on Wikimedia Gerrit | *Update available* if the branch has commits you do not have |
+| Extensions and skins installed from git, or downloaded from ExtensionDistributor | The matching release branch (`REL1_43` on 1.43) on Wikimedia Gerrit, or master if the project has no such branch | *Update available* if the branch has commits you do not have |
 | Extensions and skins that came with the MediaWiki download | The commit your MediaWiki release pinned them to, compared with the release branch like a git checkout | *Update available* if the branch has commits you do not have |
 | Other extensions and skins without git information | The `version` in `extension.json` or `skin.json` on that branch | *Update available* if upstream has a higher version |
 
@@ -65,7 +65,9 @@ its `extension.json` or `skin.json`, that is shown too.
 
 Modules that live inside another extension and are loaded as part of it, such as
 `ConfirmEdit/Turnstile`, have no repository of their own. They get the status of the
-extension they belong to.
+extension they belong to, since they are updated together with it. A setting for the module
+itself on `MediaWiki:VersionWatch.json` still applies: `false` stops checking it, and a
+repository checks it on its own.
 
 Not every commit counts towards *Update available*:
 
@@ -117,11 +119,25 @@ leaves out ordinary updates and software that reaches the end of its support.
 ## Where extensions are looked up
 
 By default an extension or skin is looked up on Wikimedia Gerrit, on the release branch
-matching your MediaWiki version. VersionWatch itself is the exception: it is looked up in its
-GitHub repository. For anything else, such as an extension hosted on GitHub,
-one that is only maintained on master, or local code without an upstream, use the *change*
-link in the Repository column of `Special:VersionWatch`. The details column says when that
-is needed.
+matching your MediaWiki version. If the project has no such branch, as for extensions that
+are only developed on master, master is compared instead and the details column says so.
+master is ahead of every release, so its changes may need a newer MediaWiki; any requirement
+your wiki does not meet is listed. A branch you set yourself never falls back to master.
+
+A few well-known extensions and skins that are not on Gerrit are looked up on GitHub without
+any setting:
+
+| Name | Repository |
+|---|---|
+| Citizen (skin) | [StarCitizenTools/mediawiki-skins-Citizen](https://github.com/StarCitizenTools/mediawiki-skins-Citizen) |
+| LuaCache | [wiki-gg-oss/mediawiki-extensions-LuaCache](https://github.com/wiki-gg-oss/mediawiki-extensions-LuaCache) |
+| Spoilers | [Telshin/Spoilers](https://github.com/Telshin/Spoilers) |
+| TabberNeue | [StarCitizenTools/mediawiki-extensions-TabberNeue](https://github.com/StarCitizenTools/mediawiki-extensions-TabberNeue) |
+| VersionWatch | [Ma-ve/mediawiki-extension-VersionWatch](https://github.com/Ma-ve/mediawiki-extension-VersionWatch) |
+
+For anything else, such as another extension hosted on GitHub or local code without an
+upstream, use the *change* link in the Repository column of `Special:VersionWatch`. The
+details column says when that is needed.
 
 Settings are saved as JSON on `MediaWiki:VersionWatch.json`, so every change appears in
 recent changes and the page history, and can be reverted. Anyone who can edit that page can
