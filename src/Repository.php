@@ -20,6 +20,7 @@ class Repository {
 	 * @param string|null $fallbackBranch Branch to compare against instead if $branch does not
 	 *  exist, for a release branch that nobody chose
 	 * @param string|null $missingBranch For a fallback, the branch that does not exist
+	 * @param Release|null $release Newest release of the repository
 	 */
 	public function __construct(
 		public readonly string $host,
@@ -27,7 +28,17 @@ class Repository {
 		public readonly string $branch,
 		public readonly ?string $fallbackBranch = null,
 		public readonly ?string $missingBranch = null,
+		public readonly ?Release $release = null,
 	) {
+	}
+
+	/**
+	 * The same repository, with its newest release.
+	 */
+	public function withRelease( Release $release ): self {
+		return new self(
+			$this->host, $this->path, $this->branch, $this->fallbackBranch, $this->missingBranch, $release
+		);
 	}
 
 	/**

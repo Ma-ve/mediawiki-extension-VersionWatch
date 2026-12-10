@@ -38,6 +38,7 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 		$releaseCycleSource = $this->createMock( ReleaseCycleSource::class );
 		$releaseCycleSource->method( 'check' )->willReturn( [] );
 		$gitHubSource = $this->createMock( GitHubSource::class );
+		$gitHubSource->method( 'withLatestReleases' )->willReturnArgument( 0 );
 		$gitHubSource->method( 'check' )->willReturn( [] );
 
 		$checked = [];
@@ -230,6 +231,7 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 		);
 		$gitHubTargets = [];
 		$gitHubSource = $this->createMock( GitHubSource::class );
+		$gitHubSource->method( 'withLatestReleases' )->willReturnArgument( 0 );
 		$gitHubSource->method( 'check' )->willReturnCallback(
 			static function ( array $targets ) use ( &$gitHubTargets ) {
 				$gitHubTargets = $targets;

@@ -67,6 +67,7 @@ class VersionChecker {
 		if ( $coreVersion !== null ) {
 			$gerritTargets = $this->withBundledCommits( $gerritTargets, $coreVersion );
 		}
+		$gitHubTargets = $this->gitHubSource->withLatestReleases( $gitHubTargets );
 
 		$results = array_merge(
 			array_map( [ $this, 'withCoreSecurityFixes' ], $this->releaseCycleSource->check( $platform ) ),

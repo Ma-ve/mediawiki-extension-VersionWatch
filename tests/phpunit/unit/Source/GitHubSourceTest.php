@@ -42,11 +42,11 @@ class GitHubSourceTest extends MediaWikiUnitTestCase {
 	): CheckResult {
 		$responses += [ self::MANIFEST_URL => [ 'code' => 404 ], self::RELEASE_URL => [ 'code' => 404 ] ];
 		$source = new GitHubSource( $this->newHttpRequestFactory( $responses ), [ 'Translation updater bot' ], $token );
-		$results = $source->check( [ [
+		$targets = $source->withLatestReleases( [ [
 			new Component( Component::EXTENSION, 'GTag', '1.3.0', $commit ),
 			new Repository( Repository::GITHUB, 'example/GTag', $branch ),
 		] ] );
-		return $results[0];
+		return $source->check( $targets )[0];
 	}
 
 	private static function json( array $data ): array {

@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\VersionWatch\Source;
 
 use MediaWiki\Extension\VersionWatch\Component;
+use MediaWiki\Extension\VersionWatch\Release;
 use MediaWiki\Extension\VersionWatch\Repository;
 use MediaWiki\Extension\VersionWatch\Requirements;
 use MediaWiki\Http\HttpRequestFactory;
@@ -35,13 +36,35 @@ class GitHubSource extends GitSource {
 		return "https://github.com/{$repository->path}/archive/" . rawurlencode( $repository->branch ) . '.zip';
 	}
 
-	protected function releaseRequest( Repository $repository ): ?array {
-		// Releases are made from the default branch, so they say nothing about other branches.
-		return $repository->isDefaultBranch() ? $this->apiRequest( "{$repository->path}/releases/latest" ) : null;
+	/**
+	 * Add the newest release to each target that follows its repository's default branch.
+	 * Releases are made from the default branch, so they say nothing about other branches.
+	 *
+	 * @param array<int,array{0:Component,1:Repository}> $targets
+	 * @return array<int,array{0:Component,1:Repository}>
+	 */
+	public function withLatestReleases( array $targets ): array {
+		$requests = [];
+		foreach ( $targets as $i => [ , $repository ] ) {
+			if ( $repository->isDefaultBranch() ) {
+				$requests[$i] = $this->apiRequest( "{$repository->path}/releases/latest" );
+			}
+		}
+		if ( !$requests ) {
+			return $targets;
+		}
+		$responses = $this->httpRequestFactory->createMultiClient()->runMulti( $requests );
+		foreach ( $responses as $i => $request ) {
+			$release = $this->parseRelease( $request['response'] );
+			if ( $release !== null ) {
+				$targets[$i][1] = $targets[$i][1]->withRelease( $release );
+			}
+		}
+		return $targets;
 	}
 
-	protected function parseRelease( array $response ): ?array {
-		// Without a release GitHub answers 404. Anything else only costs the nicer download.
+	private function parseRelease( array $response ): ?Release {
+		// Without a release GitHub answers 404. Anything else only costs the release.
 		if ( $response['code'] !== 200 ) {
 			return null;
 		}
@@ -66,11 +89,8 @@ class GitHubSource extends GitSource {
 				break;
 			}
 		}
-		return [
-			// Tags are often the version with a "v" in front.
-			'version' => preg_replace( '/^v(?=\d)/', '', $data['tag_name'] ),
-			'url' => $url,
-		];
+		// Tags are often the version with a "v" in front.
+		return new Release( $data['tag_name'], preg_replace( '/^v(?=\d)/', '', $data['tag_name'] ), $url );
 	}
 
 	protected function getHostName(): string {
