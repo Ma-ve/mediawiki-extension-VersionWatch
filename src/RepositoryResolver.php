@@ -71,6 +71,13 @@ class RepositoryResolver {
 	}
 
 	/**
+	 * Whether the settings say anything about an extension or skin, including not to check it.
+	 */
+	public function hasSetting( Component $component ): bool {
+		return array_key_exists( $component->name, $this->settings );
+	}
+
+	/**
 	 * The repository of an extension or skin known not to be on Wikimedia Gerrit.
 	 *
 	 * @return array<string,string> A setting, or an empty array if the extension or skin is not known
@@ -81,11 +88,14 @@ class RepositoryResolver {
 
 	/**
 	 * Where on Wikimedia Gerrit an extension or skin is looked up when nothing is configured for it.
+	 * A module inside another extension, such as ConfirmEdit/Turnstile, lives in that extension's
+	 * project.
 	 */
 	public function getDefault( Component $component ): Repository {
+		$name = $component->partOf ?? $component->name;
 		$path = $component->type === Component::SKIN
-			? "mediawiki/skins/{$component->name}"
-			: "mediawiki/extensions/{$component->name}";
+			? "mediawiki/skins/$name"
+			: "mediawiki/extensions/$name";
 		return new Repository( Repository::GERRIT, $path, $this->releaseBranch );
 	}
 

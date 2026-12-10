@@ -210,4 +210,48 @@ class VersionCheckerTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( CheckResult::OUTDATED, $result->status );
 	}
+
+	public static function provideModuleWithSetting() {
+		yield 'not checked' => [ false, null ];
+		yield 'own repository' => [ [ 'github' => 'example/Turnstile' ], 'example/Turnstile' ];
+	}
+
+	/**
+	 * @dataProvider provideModuleWithSetting
+	 */
+	public function testModuleWithSettingIsNotFollowingItsExtension( $setting, ?string $gitHubPath ) {
+		$installedComponents = $this->createMock( InstalledComponents::class );
+		$installedComponents->method( 'get' )->willReturn( [
+			new Component( Component::EXTENSION, 'ConfirmEdit/Turnstile', null, null, null, null, 'ConfirmEdit' ),
+		] );
+		$wikiSettings = $this->createMock( Settings::class );
+		$wikiSettings->method( 'getResolver' )->willReturn(
+			new RepositoryResolver( [ 'ConfirmEdit/Turnstile' => $setting ], 'REL1_43' )
+		);
+		$gitHubTargets = [];
+		$gitHubSource = $this->createMock( GitHubSource::class );
+		$gitHubSource->method( 'check' )->willReturnCallback(
+			static function ( array $targets ) use ( &$gitHubTargets ) {
+				$gitHubTargets = $targets;
+				return [];
+			}
+		);
+		$gerritSource = $this->createMock( GerritSource::class );
+		$gerritSource->method( 'check' )->willReturn( [] );
+
+		$report = ( new VersionChecker(
+			$installedComponents,
+			$wikiSettings,
+			$this->createMock( ReleaseCycleSource::class ),
+			$gerritSource,
+			$gitHubSource
+		) )->run();
+
+		if ( $gitHubPath === null ) {
+			$this->assertSame( CheckResult::SKIPPED, $report->results[0]->status );
+			$this->assertSame( [], $gitHubTargets );
+		} else {
+			$this->assertSame( $gitHubPath, $gitHubTargets[0][1]->path );
+		}
+	}
 }

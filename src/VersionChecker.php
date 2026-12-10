@@ -42,7 +42,9 @@ class VersionChecker {
 				$platform[] = $component;
 				continue;
 			}
-			if ( $component->partOf !== null ) {
+			// A module inside another extension follows that extension, unless the settings
+			// say otherwise.
+			if ( $component->partOf !== null && !$resolver->hasSetting( $component ) ) {
 				$modules[] = $component;
 				continue;
 			}

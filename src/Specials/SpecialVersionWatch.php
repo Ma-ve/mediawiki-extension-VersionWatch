@@ -487,7 +487,7 @@ class SpecialVersionWatch extends SpecialPage {
 	 * @return string HTML
 	 */
 	private function formatRepository( Component $component, RepositoryResolver $resolver ): string {
-		if ( $component->partOf !== null ) {
+		if ( $component->partOf !== null && !$resolver->hasSetting( $component ) ) {
 			return $this->msg( 'versionwatch-repository-part-of' )->plaintextParams( $component->partOf )->escaped();
 		}
 		try {
@@ -528,7 +528,8 @@ class SpecialVersionWatch extends SpecialPage {
 			) );
 			return;
 		}
-		if ( $component->partOf !== null ) {
+		// A module follows its extension, but a setting it already has can be changed or removed.
+		if ( $component->partOf !== null && !$this->settings->getResolver()->hasSetting( $component ) ) {
 			$out->addHTML( Html::errorBox(
 				$this->msg( 'versionwatch-settings-part-of' )
 					->plaintextParams( $component->name, $component->partOf )

@@ -72,6 +72,11 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 			new Component( Component::SKIN, 'VersionWatch' ),
 			new Repository( Repository::GERRIT, 'mediawiki/skins/VersionWatch', 'REL1_43' ),
 		];
+		yield 'module with a branch uses the project of its extension' => [
+			[ 'ConfirmEdit/Turnstile' => [ 'branch' => 'master' ] ],
+			new Component( Component::EXTENSION, 'ConfirmEdit/Turnstile', null, null, null, null, 'ConfirmEdit' ),
+			new Repository( Repository::GERRIT, 'mediawiki/extensions/ConfirmEdit', 'master' ),
+		];
 		yield 'skipped' => [
 			[ 'MaveVariables' => false ],
 			new Component( Component::EXTENSION, 'MaveVariables' ),
@@ -110,5 +115,19 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 			new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43' ),
 			$resolver->getDefault( new Component( Component::EXTENSION, 'Echo' ) )
 		);
+	}
+
+	public function testHasSetting() {
+		$resolver = new RepositoryResolver(
+			[ 'Tabber' => false, 'GTag' => [ 'github' => 'example/GTag' ] ],
+			'REL1_43'
+		);
+
+		$this->assertTrue(
+			$resolver->hasSetting( new Component( Component::EXTENSION, 'Tabber' ) ),
+			'Including false'
+		);
+		$this->assertTrue( $resolver->hasSetting( new Component( Component::EXTENSION, 'GTag' ) ) );
+		$this->assertFalse( $resolver->hasSetting( new Component( Component::EXTENSION, 'Echo' ) ) );
 	}
 }
