@@ -35,12 +35,17 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 		yield 'extension defaults to Gerrit release branch' => [
 			[],
 			new Component( Component::EXTENSION, 'Echo' ),
-			new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43' ),
+			new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43', 'master' ),
 		];
 		yield 'skin defaults to skins project' => [
 			[],
 			new Component( Component::SKIN, 'Vector' ),
-			new Repository( Repository::GERRIT, 'mediawiki/skins/Vector', 'REL1_43' ),
+			new Repository( Repository::GERRIT, 'mediawiki/skins/Vector', 'REL1_43', 'master' ),
+		];
+		yield 'a chosen release branch does not fall back to master' => [
+			[ 'Echo' => [ 'branch' => 'REL1_43' ] ],
+			new Component( Component::EXTENSION, 'Echo' ),
+			new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43' ),
 		];
 		yield 'branch override keeps default project' => [
 			[ 'Echo' => [ 'branch' => 'master' ] ],
@@ -65,7 +70,7 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 		yield 'a setting replaces a known repository' => [
 			[ 'VersionWatch' => [ 'gerrit' => 'mediawiki/extensions/VersionWatch' ] ],
 			new Component( Component::EXTENSION, 'VersionWatch' ),
-			new Repository( Repository::GERRIT, 'mediawiki/extensions/VersionWatch', 'REL1_43' ),
+			new Repository( Repository::GERRIT, 'mediawiki/extensions/VersionWatch', 'REL1_43', 'master' ),
 		];
 		yield 'known skin' => [
 			[],
@@ -75,7 +80,7 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 		yield 'known repositories are per type' => [
 			[],
 			new Component( Component::SKIN, 'VersionWatch' ),
-			new Repository( Repository::GERRIT, 'mediawiki/skins/VersionWatch', 'REL1_43' ),
+			new Repository( Repository::GERRIT, 'mediawiki/skins/VersionWatch', 'REL1_43', 'master' ),
 		];
 		yield 'known extension on GitHub' => [
 			[],
@@ -122,7 +127,7 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 	public function testDefault() {
 		$resolver = new RepositoryResolver( [ 'Echo' => [ 'github' => 'example/Echo' ] ], 'REL1_43' );
 		$this->assertEquals(
-			new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43' ),
+			new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43', 'master' ),
 			$resolver->getDefault( new Component( Component::EXTENSION, 'Echo' ) )
 		);
 	}

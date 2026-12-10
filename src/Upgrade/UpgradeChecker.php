@@ -50,9 +50,10 @@ class UpgradeChecker {
 				);
 				continue;
 			}
-			// Follow the release branches along; anything else, such as master, stays as set.
+			// Follow the release branches along, keeping the fallback to master; anything else,
+			// such as a branch set by hand, stays as set.
 			if ( $repository->branch === $installedBranch ) {
-				$repository = new Repository( $repository->host, $repository->path, $targetBranch );
+				$repository = $repository->withBranch( $targetBranch );
 			}
 			$toFetch[$repository->host][] = [ $component, $repository ];
 		}
@@ -62,10 +63,27 @@ class UpgradeChecker {
 			Repository::GITHUB => $this->gitHubSource,
 		] as $host => $source ) {
 			$manifests = $source->getManifests( $toFetch[$host] );
+
+			// Projects without the release branch are checked on the fallback branch instead.
+			$fallbacks = [];
 			foreach ( $toFetch[$host] as $i => [ $component, $repository ] ) {
-				$results[] = $this->evaluate(
-					$component, $repository, $manifests[$i] ?? null, $version, $targetBranch
-				);
+				if ( $manifests[$i] === null && $repository->fallbackBranch !== null ) {
+					$fallbacks[$i] = [ $component, $repository->withFallback() ];
+				}
+			}
+			$fallbackManifests = $fallbacks
+				? array_combine( array_keys( $fallbacks ), $source->getManifests( array_values( $fallbacks ) ) )
+				: [];
+
+			foreach ( $toFetch[$host] as $i => [ $component, $repository ] ) {
+				// If the fallback branch has no manifest either, report the missing release branch.
+				if ( ( $fallbackManifests[$i] ?? null ) !== null ) {
+					$repository = $fallbacks[$i][1];
+					$manifest = $fallbackManifests[$i];
+				} else {
+					$manifest = $manifests[$i] ?? null;
+				}
+				$results[] = $this->evaluate( $component, $repository, $manifest, $version, $targetBranch );
 			}
 		}
 
@@ -121,6 +139,15 @@ class UpgradeChecker {
 		}
 
 		$unmet = $this->requirements->getUnmet( $manifest['requires'] ?? null, $version );
+		if ( $repository->missingBranch !== null ) {
+			return new UpgradeResult(
+				$component,
+				$unmet ? UpgradeResult::INCOMPATIBLE : UpgradeResult::READY,
+				'versionwatch-upgrade-note-fallback',
+				[ $repository->missingBranch, $repository->branch ],
+				$unmet
+			);
+		}
 		if ( $unmet ) {
 			return new UpgradeResult( $component, UpgradeResult::INCOMPATIBLE, null, [], $unmet );
 		}

@@ -13,6 +13,12 @@ class RepositoryResolver {
 	private const KEYS = [ Repository::GERRIT, Repository::GITHUB, 'branch' ];
 
 	/**
+	 * Compared instead when a Gerrit project has no release branch, as for extensions that
+	 * are only developed on master.
+	 */
+	public const FALLBACK_BRANCH = 'master';
+
+	/**
 	 * Repositories of extensions and skins that are not on Wikimedia Gerrit, by component
 	 * type and name, used when the settings name no repository for them.
 	 */
@@ -68,11 +74,15 @@ class RepositoryResolver {
 		}
 
 		$default = $this->getDefault( $component );
-		return new Repository(
-			Repository::GERRIT,
-			$setting[Repository::GERRIT] ?? $default->path,
-			$setting['branch'] ?? $default->branch
-		);
+		return isset( $setting['branch'] )
+			? new Repository( Repository::GERRIT, $setting[Repository::GERRIT] ?? $default->path, $setting['branch'] )
+			// Only a release branch that nobody chose falls back to master.
+			: new Repository(
+				Repository::GERRIT,
+				$setting[Repository::GERRIT] ?? $default->path,
+				$default->branch,
+				$default->fallbackBranch
+			);
 	}
 
 	/**
@@ -101,7 +111,7 @@ class RepositoryResolver {
 		$path = $component->type === Component::SKIN
 			? "mediawiki/skins/$name"
 			: "mediawiki/extensions/$name";
-		return new Repository( Repository::GERRIT, $path, $this->releaseBranch );
+		return new Repository( Repository::GERRIT, $path, $this->releaseBranch, self::FALLBACK_BRANCH );
 	}
 
 	/**

@@ -40,6 +40,8 @@ class CheckResult {
 	 * @param string|null $downloadUrl Where to get the update
 	 * @param array<int,array{name:string,constraint:string,installed:string}> $unmetRequirements
 	 *  What the update needs that this server does not have
+	 * @param string|null $missingBranch The release branch that does not exist upstream, when
+	 *  the fallback branch was compared instead
 	 */
 	public function __construct(
 		public readonly Component $component,
@@ -54,6 +56,7 @@ class CheckResult {
 		public readonly ?string $changesUrl = null,
 		public readonly ?string $downloadUrl = null,
 		public readonly array $unmetRequirements = [],
+		public readonly ?string $missingBranch = null,
 	) {
 	}
 
@@ -79,6 +82,7 @@ class CheckResult {
 			'changesUrl' => $this->changesUrl,
 			'downloadUrl' => $this->downloadUrl,
 			'unmetRequirements' => $this->unmetRequirements,
+			'missingBranch' => $this->missingBranch,
 		];
 	}
 
@@ -97,6 +101,7 @@ class CheckResult {
 			$data['changesUrl'] ?? null,
 			$data['downloadUrl'] ?? null,
 			$data['unmetRequirements'] ?? [],
+			$data['missingBranch'] ?? null,
 		);
 	}
 }

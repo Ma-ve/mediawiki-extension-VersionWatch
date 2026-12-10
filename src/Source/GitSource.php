@@ -109,9 +109,10 @@ abstract class GitSource {
 
 		$responses = $this->fetch( $targets );
 		$results = [];
+		$fallbacks = [];
 		foreach ( $targets as $i => [ $component, $repository ] ) {
 			try {
-				$results[] = $this->evaluate(
+				$results[$i] = $this->evaluate(
 					$component,
 					$repository,
 					$responses["$i-head"]['response'],
@@ -120,10 +121,26 @@ abstract class GitSource {
 					$responses["$i-release"]['response'] ?? null
 				);
 			} catch ( LookupFailure $e ) {
-				$results[] = CheckResult::unknown( $component, $e->messageKey, $e->messageParams );
+				if ( $e->messageKey === 'versionwatch-note-no-branch' && $repository->fallbackBranch !== null ) {
+					$fallbacks[$i] = [ $component, $repository->withFallback() ];
+					continue;
+				}
+				$results[$i] = CheckResult::unknown( $component, $e->messageKey, $e->messageParams );
 			}
 		}
-		return $results;
+
+		// Projects without the release branch are compared with the fallback branch instead.
+		if ( $fallbacks ) {
+			$fallbackResults = array_combine( array_keys( $fallbacks ), $this->check( array_values( $fallbacks ) ) );
+			foreach ( $fallbackResults as $i => $result ) {
+				// Without the fallback branch either, the missing release branch is what matters.
+				$results[$i] = $result->note === 'versionwatch-note-no-branch'
+					? CheckResult::unknown( $result->component, $result->note, [ $targets[$i][1]->branch ] )
+					: $result;
+			}
+			ksort( $results );
+		}
+		return array_values( $results );
 	}
 
 	/**
@@ -286,7 +303,8 @@ abstract class GitSource {
 			downloadUrl: $relevant > 0
 				? $this->chooseDownloadUrl( $component, $repository, $upstreamVersion, $release )
 				: null,
-			unmetRequirements: $relevant > 0 ? $this->getUnmetRequirements( $manifest ) : []
+			unmetRequirements: $relevant > 0 ? $this->getUnmetRequirements( $manifest ) : [],
+			missingBranch: $repository->missingBranch
 		);
 	}
 
@@ -324,7 +342,8 @@ abstract class GitSource {
 			downloadUrl: $status === CheckResult::OUTDATED
 				? $this->chooseDownloadUrl( $component, $repository, $latest, $release )
 				: null,
-			unmetRequirements: $status === CheckResult::OUTDATED ? $this->getUnmetRequirements( $manifest ) : []
+			unmetRequirements: $status === CheckResult::OUTDATED ? $this->getUnmetRequirements( $manifest ) : [],
+			missingBranch: $repository->missingBranch
 		);
 	}
 

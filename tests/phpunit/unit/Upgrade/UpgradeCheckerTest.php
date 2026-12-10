@@ -22,7 +22,7 @@ class UpgradeCheckerTest extends MediaWikiUnitTestCase {
 
 	private const RELEASE = [ 'cycle' => '1.46', 'latest' => '1.46.3', 'eol' => '2027-07-31', 'lts' => false ];
 
-	/** @var string[] Branch whose manifest was requested, by extension name */
+	/** @var array<string,string[]> Branches whose manifest was requested, by extension name */
 	private array $requestedBranches = [];
 
 	private static function extension( string $name ): Component {
@@ -65,14 +65,16 @@ class UpgradeCheckerTest extends MediaWikiUnitTestCase {
 	/**
 	 * A getManifests() implementation that remembers which branches were asked for.
 	 *
-	 * @param array $manifests By extension name
+	 * @param array $manifests By extension name, or by "<name>@<branch>" for one branch only
 	 */
 	private function serveManifests( array $manifests ): callable {
 		return function ( array $targets ) use ( $manifests ) {
 			$result = [];
 			foreach ( $targets as $i => [ $component, $repository ] ) {
-				$this->requestedBranches[$component->name] = $repository->branch;
-				$result[$i] = $manifests[$component->name] ?? null;
+				$this->requestedBranches[$component->name][] = $repository->branch;
+				$result[$i] = $manifests["{$component->name}@{$repository->branch}"]
+					?? $manifests[$component->name]
+					?? null;
 			}
 			return $result;
 		};
@@ -120,8 +122,12 @@ class UpgradeCheckerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( UpgradeResult::UNKNOWN, $results['Broken']->status );
 		$this->assertSame( UpgradeResult::INCOMPATIBLE, $results['ParserFunctions']->status );
 
-		$this->assertSame( 'REL1_46', $this->requestedBranches['Echo'], 'Release branches move to the new release' );
-		$this->assertSame( 'master', $this->requestedBranches['ParserFunctions'], 'Other branches stay as set' );
+		$this->assertSame(
+			[ 'REL1_46' ],
+			$this->requestedBranches['Echo'],
+			'Release branches move to the new release'
+		);
+		$this->assertSame( [ 'master' ], $this->requestedBranches['ParserFunctions'], 'Other branches stay as set' );
 		$this->assertArrayNotHasKey( 'Cite', $this->requestedBranches, 'Bundled extensions are not looked up' );
 	}
 
@@ -142,7 +148,7 @@ class UpgradeCheckerTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( UpgradeResult::READY, self::byName( $report )['GTag']->status );
 		$this->assertSame( 'versionwatch-upgrade-note-ready-default', self::byName( $report )['GTag']->note );
-		$this->assertSame( 'HEAD', $this->requestedBranches['GTag'] );
+		$this->assertSame( [ 'HEAD' ], $this->requestedBranches['GTag'] );
 	}
 
 	public function testSkippedAndModules() {
@@ -171,5 +177,41 @@ class UpgradeCheckerTest extends MediaWikiUnitTestCase {
 			array_map( static fn ( UpgradeResult $r ) => $r->component->name, $report->getSortedResults() )
 		);
 		$this->assertEquals( $report, UpgradeReport::newFromArray( $report->toArray() ) );
+	}
+
+	private static function gerritWithFallback( string $name ): array {
+		return [
+			self::extension( $name ),
+			new Repository( Repository::GERRIT, "mediawiki/extensions/$name", 'REL1_43', 'master' ),
+		];
+	}
+
+	public function testMissingReleaseBranchIsCheckedOnMaster() {
+		$report = $this->check(
+			[ self::gerritWithFallback( 'Cargo' ), self::gerritWithFallback( 'Tabber' ) ],
+			[ 'Cargo@master' => [ 'requires' => [ 'MediaWiki' => '>= 1.44' ] ] ]
+		);
+		$results = self::byName( $report );
+
+		$this->assertSame( [ 'REL1_46', 'master' ], $this->requestedBranches['Cargo'] );
+		$this->assertSame( UpgradeResult::READY, $results['Cargo']->status );
+		$this->assertSame( 'versionwatch-upgrade-note-fallback', $results['Cargo']->note );
+		$this->assertSame( [ 'REL1_46', 'master' ], $results['Cargo']->noteParams );
+		$this->assertSame(
+			UpgradeResult::NO_BRANCH,
+			$results['Tabber']->status,
+			'Without master either, the missing release branch is reported'
+		);
+	}
+
+	public function testMasterThatNeedsANewerRelease() {
+		$results = self::byName( $this->check(
+			[ self::gerritWithFallback( 'Cargo' ) ],
+			[ 'Cargo@master' => [ 'requires' => [ 'MediaWiki' => '>= 1.47' ] ] ]
+		) );
+
+		$this->assertSame( UpgradeResult::INCOMPATIBLE, $results['Cargo']->status );
+		$this->assertSame( 'versionwatch-upgrade-note-fallback', $results['Cargo']->note );
+		$this->assertSame( 'MediaWiki', $results['Cargo']->unmetRequirements[0]['name'] );
 	}
 }

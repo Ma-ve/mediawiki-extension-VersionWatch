@@ -421,4 +421,85 @@ class GerritSourceTest extends MediaWikiUnitTestCase {
 
 		$this->assertSame( '>=8.3.0', $source->getCorePhpRequirement( '1.46.3' ) );
 	}
+
+	/**
+	 * @param Component $component
+	 * @param array $responses Responses by URL, for the release branch and master
+	 */
+	private function checkWithFallback( Component $component, array $responses ): CheckResult {
+		$responses += [
+			self::HEAD_URL => [ 'code' => 404 ],
+			self::LOG_URL => [ 'code' => 404 ],
+			self::MANIFEST_URL => [ 'code' => 404 ],
+			self::BASE . '+/refs/heads/master/extension.json?format=TEXT' => [ 'code' => 404 ],
+		];
+		$source = new GerritSource(
+			$this->newHttpRequestFactory( $responses ), [], new Requirements( '1.43.12', '8.3.0' )
+		);
+		$repository = new Repository( Repository::GERRIT, 'mediawiki/extensions/Echo', 'REL1_43', 'master' );
+		return $source->check( [ [ $component, $repository ] ] )[0];
+	}
+
+	public function testMissingReleaseBranchIsComparedWithMaster() {
+		$result = $this->checkWithFallback( self::gitCheckout(), [
+			self::BASE . '+/refs/heads/master?format=JSON' => self::gitilesJson( self::HEAD_RESPONSE ),
+			self::BASE . '+log/' . self::LOCAL_COMMIT . '..master?format=JSON&name-status=1&n=10000' =>
+				self::logOf( 'Developer' ),
+			self::BASE . '+/refs/heads/master/extension.json?format=TEXT' => [
+				'body' => base64_encode( json_encode( [ 'requires' => [ 'MediaWiki' => '>= 1.45.0' ] ] ) ),
+			],
+		] );
+
+		$this->assertSame( CheckResult::OUTDATED, $result->status );
+		$this->assertSame( 'REL1_43', $result->missingBranch );
+		$this->assertSame( 'versionwatch-note-commits-behind', $result->note );
+		$this->assertSame( [ 1, 'master' ], $result->noteParams );
+		$this->assertSame( self::HEAD_RESPONSE['commit'], $result->latestCommit );
+		$this->assertStringContainsString( '..master', $result->changesUrl );
+		$this->assertStringContainsString( 'extdistversion=master', $result->downloadUrl );
+		$this->assertSame(
+			'MediaWiki',
+			$result->unmetRequirements[0]['name'] ?? null,
+			'master needs a newer MediaWiki'
+		);
+	}
+
+	public function testVersionComparedWithMasterWithoutGit() {
+		$result = $this->checkWithFallback(
+			new Component( Component::EXTENSION, 'Echo', '3.8.6' ),
+			[
+				self::BASE . '+/refs/heads/master?format=JSON' => self::gitilesJson( self::HEAD_RESPONSE ),
+				self::BASE . '+/refs/heads/master/extension.json?format=TEXT' => [
+					'body' => base64_encode( json_encode( [ 'version' => '3.8.6' ] ) ),
+				],
+			]
+		);
+
+		$this->assertSame( CheckResult::CURRENT, $result->status );
+		$this->assertSame( '3.8.6', $result->latest );
+		$this->assertSame( 'REL1_43', $result->missingBranch );
+	}
+
+	public function testWithoutMasterEitherTheReleaseBranchIsReported() {
+		$result = $this->checkWithFallback( self::gitCheckout(), [
+			self::BASE . '+/refs/heads/master?format=JSON' => [ 'code' => 404 ],
+			self::BASE . '+log/' . self::LOCAL_COMMIT . '..master?format=JSON&name-status=1&n=10000' =>
+				[ 'code' => 404 ],
+		] );
+
+		$this->assertSame( 'versionwatch-note-no-branch', $result->note );
+		$this->assertSame( [ 'REL1_43' ], $result->noteParams );
+		$this->assertNull( $result->missingBranch );
+	}
+
+	public function testChosenBranchDoesNotFallBack() {
+		// checkOne() uses a repository without a fallback, like a branch set on the settings page.
+		$result = $this->checkOne( self::gitCheckout(), [
+			self::HEAD_URL => [ 'code' => 404 ],
+			self::LOG_URL => [ 'code' => 404 ],
+		] );
+
+		$this->assertSame( 'versionwatch-note-no-branch', $result->note );
+		$this->assertNull( $result->missingBranch );
+	}
 }

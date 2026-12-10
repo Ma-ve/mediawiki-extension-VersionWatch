@@ -91,4 +91,19 @@ class SpecialVersionWatchTest extends SpecialPageTestBase {
 			$this->getServiceContainer()->get( 'VersionWatch.Settings' )->getNotifications()
 		);
 	}
+
+	public function testSaysWhenMasterWasCompared() {
+		$this->getServiceContainer()->get( 'VersionWatch.ReportStore' )->save( new Report( '20261127100000', [
+			new CheckResult(
+				component: new Component( Component::EXTENSION, 'Cargo', '3.8.6' ),
+				status: CheckResult::CURRENT,
+				latest: '3.8.6',
+				missingBranch: 'REL1_43'
+			),
+		] ) );
+
+		[ $html ] = $this->executeSpecialPage( '', null, 'qqx', $this->getTestSysop()->getAuthority() );
+
+		$this->assertStringContainsString( '(versionwatch-note-fallback: REL1_43, master)', $html );
+	}
 }

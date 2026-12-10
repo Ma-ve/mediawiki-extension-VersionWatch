@@ -2,6 +2,8 @@
 
 namespace MediaWiki\Extension\VersionWatch;
 
+use LogicException;
+
 /**
  * Where the upstream code of an extension or skin lives.
  */
@@ -15,12 +17,34 @@ class Repository {
 	 * @param string $path Project path, such as "mediawiki/extensions/Echo" on Gerrit
 	 *  or "owner/repo" on GitHub
 	 * @param string $branch Branch to compare against; "HEAD" means the default branch
+	 * @param string|null $fallbackBranch Branch to compare against instead if $branch does not
+	 *  exist, for a release branch that nobody chose
+	 * @param string|null $missingBranch For a fallback, the branch that does not exist
 	 */
 	public function __construct(
 		public readonly string $host,
 		public readonly string $path,
 		public readonly string $branch,
+		public readonly ?string $fallbackBranch = null,
+		public readonly ?string $missingBranch = null,
 	) {
+	}
+
+	/**
+	 * The same repository on the fallback branch.
+	 */
+	public function withFallback(): self {
+		if ( $this->fallbackBranch === null ) {
+			throw new LogicException( "Repository {$this->path} has no fallback branch" );
+		}
+		return new self( $this->host, $this->path, $this->fallbackBranch, null, $this->branch );
+	}
+
+	/**
+	 * The same repository on another branch, keeping the fallback.
+	 */
+	public function withBranch( string $branch ): self {
+		return new self( $this->host, $this->path, $branch, $this->fallbackBranch );
 	}
 
 	/**

@@ -334,7 +334,7 @@ class SpecialVersionWatch extends SpecialPage {
 				Html::rawElement( 'td', [], $this->formatStatus( $result->status ) ) .
 				Html::rawElement( 'td', [], $this->formatDetails( $result ) );
 			if ( $resolver ) {
-				$cells .= Html::rawElement( 'td', [], $this->formatRepository( $component, $resolver ) );
+				$cells .= Html::rawElement( 'td', [], $this->formatRepository( $result, $resolver ) );
 			}
 			$body .= Html::rawElement( 'tr', [], $cells );
 		}
@@ -394,6 +394,13 @@ class SpecialVersionWatch extends SpecialPage {
 	 */
 	private function formatDetails( CheckResult $result ): string {
 		$html = $this->formatNote( $result );
+		if ( $result->missingBranch !== null ) {
+			$html .= Html::rawElement( 'p', [],
+				$this->msg( 'versionwatch-note-fallback' )
+					->plaintextParams( $result->missingBranch, RepositoryResolver::FALLBACK_BRANCH )
+					->parse()
+			);
+		}
 		foreach ( $result->unmetRequirements as $requirement ) {
 			$html .= Html::rawElement( 'p', [ 'class' => 'ext-versionwatch-requirement' ],
 				$this->msg( 'versionwatch-note-requires' )
@@ -486,12 +493,17 @@ class SpecialVersionWatch extends SpecialPage {
 	 *
 	 * @return string HTML
 	 */
-	private function formatRepository( Component $component, RepositoryResolver $resolver ): string {
+	private function formatRepository( CheckResult $result, RepositoryResolver $resolver ): string {
+		$component = $result->component;
 		if ( $component->partOf !== null && !$resolver->hasSetting( $component ) ) {
 			return $this->msg( 'versionwatch-repository-part-of' )->plaintextParams( $component->partOf )->escaped();
 		}
 		try {
 			$repository = $resolver->resolve( $component );
+			// Show the branch that was compared, when the release branch does not exist.
+			if ( $repository?->fallbackBranch !== null && $result->missingBranch === $repository->branch ) {
+				$repository = $repository->withFallback();
+			}
 			if ( $repository === null ) {
 				$html = $this->msg( 'versionwatch-repository-not-checked' )->escaped();
 			} else {

@@ -16,6 +16,7 @@
 namespace MediaWiki\Extension\VersionWatch\Maintenance;
 
 use MediaWiki\Extension\VersionWatch\CheckResult;
+use MediaWiki\Extension\VersionWatch\RepositoryResolver;
 use MediaWiki\Extension\VersionWatch\Upgrade\UpgradeReport;
 use MediaWiki\Extension\VersionWatch\Upgrade\UpgradeResult;
 use MediaWiki\Maintenance\Maintenance;
@@ -153,14 +154,21 @@ class CheckVersions extends Maintenance {
 	}
 
 	private function formatNote( CheckResult $result ): string {
-		if ( $result->note === null ) {
-			return '';
+		$notes = [];
+		if ( $result->note !== null ) {
+			$params = array_map(
+				static fn ( $param ) => is_int( $param ) ? Message::numParam( $param ) : $param,
+				$result->noteParams
+			);
+			$notes[] = wfMessage( $result->note, ...$params )->inLanguage( 'en' )->text();
 		}
-		$params = array_map(
-			static fn ( $param ) => is_int( $param ) ? Message::numParam( $param ) : $param,
-			$result->noteParams
-		);
-		return wfMessage( $result->note, ...$params )->inLanguage( 'en' )->text();
+		if ( $result->missingBranch !== null ) {
+			$notes[] = wfMessage( 'versionwatch-note-fallback' )
+				->plaintextParams( $result->missingBranch, RepositoryResolver::FALLBACK_BRANCH )
+				->inLanguage( 'en' )
+				->text();
+		}
+		return implode( ' ', $notes );
 	}
 }
 

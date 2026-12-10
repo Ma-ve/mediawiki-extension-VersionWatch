@@ -102,6 +102,8 @@ class ApiQueryVersionWatch extends ApiQueryBase {
 			'changesurl' => $result->changesUrl,
 			'downloadurl' => $result->downloadUrl,
 			'unmetrequirements' => $result->unmetRequirements,
+			// The release branch that does not exist upstream, when master was compared instead
+			'missingbranch' => $result->missingBranch,
 		];
 	}
 
