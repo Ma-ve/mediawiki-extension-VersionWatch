@@ -23,13 +23,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
+          # The history and tags, to list the commits since the previous release.
+          fetch-depth: 0
 
       - name: Read the version
         id: version
         run: |
           version=$(jq -r .version extension.json)
-          # The checkout has no tags, so ask the remote.
-          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
             echo "::error::Version $version has already been released"
             exit 1
           fi
@@ -57,6 +58,26 @@ jobs:
           name: VersionWatch-${{ steps.version.outputs.version }}
           path: dist/
 
+      # GitHub's generated notes only list pull requests, which misses commits pushed to main,
+      # so list the commits since the previous release instead.
+      - name: Write release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "v$VERSION^" 2>/dev/null || true)
+          {
+            echo "## Changes"
+            echo
+            git log --no-merges --reverse --format='* %s (%h)' "${previous:+$previous..}v$VERSION" \
+              | grep -v '^\* chore: release ' \
+              || echo "* No changes besides the version number"
+            if [ -n "$previous" ]; then
+              echo
+              echo "**Full changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...v$VERSION"
+            fi
+          } > notes.md
+          cat notes.md
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,7 +85,7 @@ jobs:
         run: |
           gh release create "v$VERSION" "VersionWatch-$VERSION.zip" \
             --title "$VERSION" \
-            --generate-notes
+            --notes-file notes.md
 
       - name: Delete the release branch
         env:
