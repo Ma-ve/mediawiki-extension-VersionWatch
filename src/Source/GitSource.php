@@ -238,18 +238,24 @@ abstract class GitSource {
 		$securityFixes = count( array_filter( array_column( $changes, 'security' ) ) );
 		$changes = array_slice( $changes, 0, self::MAX_LISTED_CHANGES );
 
-		// "HEAD" means nothing to a reader, so the default branch gets its own wording.
-		$default = $repository->isDefaultBranch() ? '-default' : '';
+		// "HEAD" means nothing to a reader, so the default branch gets its own wording, and a
+		// release tag is not a branch.
+		$variant = match ( true ) {
+			$repository->release !== null => '-release',
+			$repository->isDefaultBranch() => '-default',
+			default => '',
+		};
 		if ( $securityFixes > 0 ) {
 			$status = CheckResult::SECURITY;
 			// Messages used: versionwatch-note-security-changes,
-			// versionwatch-note-security-changes-default
-			$note = "versionwatch-note-security-changes$default";
+			// versionwatch-note-security-changes-default, versionwatch-note-security-changes-release
+			$note = "versionwatch-note-security-changes$variant";
 			$params = [ $relevant, $repository->branch, $securityFixes ];
 		} elseif ( $relevant > 0 ) {
 			$status = CheckResult::OUTDATED;
-			// Messages used: versionwatch-note-commits-behind, versionwatch-note-commits-behind-default
-			$note = "versionwatch-note-commits-behind$default";
+			// Messages used: versionwatch-note-commits-behind, versionwatch-note-commits-behind-default,
+			// versionwatch-note-commits-behind-release
+			$note = "versionwatch-note-commits-behind$variant";
 			$params = [ $relevant, $repository->branch ];
 		} elseif ( $behind['total'] > 0 ) {
 			$status = CheckResult::CURRENT;
@@ -272,10 +278,11 @@ abstract class GitSource {
 			changes: $changes,
 			changesUrl: $relevant > 0 ? $repository->getChangesUrl( (string)$component->commit ) : null,
 			downloadUrl: $relevant > 0
-				? $this->chooseDownloadUrl( $component, $repository, $upstreamVersion )
+				? $this->chooseDownloadUrl( $component, $repository )
 				: null,
 			unmetRequirements: $relevant > 0 ? $this->getUnmetRequirements( $manifest ) : [],
-			missingBranch: $repository->missingBranch
+			missingBranch: $repository->missingBranch,
+			release: $repository->release?->tag
 		);
 	}
 
@@ -310,32 +317,20 @@ abstract class GitSource {
 			latestDate: $head['date'],
 			latestCommit: $head['sha'],
 			downloadUrl: $status === CheckResult::OUTDATED
-				? $this->chooseDownloadUrl( $component, $repository, $latest )
+				? $this->chooseDownloadUrl( $component, $repository )
 				: null,
 			unmetRequirements: $status === CheckResult::OUTDATED ? $this->getUnmetRequirements( $manifest ) : [],
-			missingBranch: $repository->missingBranch
+			missingBranch: $repository->missingBranch,
+			release: $repository->release?->tag
 		);
 	}
 
 	/**
-	 * The release's download when it has the version on the branch, since that is packaged
-	 * for installing; otherwise the code on the branch.
-	 *
-	 * @param Component $component
-	 * @param Repository $repository
-	 * @param string|null $upstreamVersion Version in the branch's extension.json or skin.json
-	 * @return string|null
+	 * The release's download when the release was compared, so that the download has the
+	 * version and requirements that were checked; otherwise the code on the branch.
 	 */
-	private function chooseDownloadUrl(
-		Component $component,
-		Repository $repository,
-		?string $upstreamVersion
-	): ?string {
-		$release = $repository->release;
-		if ( $release !== null && $upstreamVersion !== null && $release->version === $upstreamVersion ) {
-			return $release->downloadUrl;
-		}
-		return $this->getDownloadUrl( $component, $repository );
+	private function chooseDownloadUrl( Component $component, Repository $repository ): ?string {
+		return $repository->release?->downloadUrl ?? $this->getDownloadUrl( $component, $repository );
 	}
 
 	/**

@@ -154,9 +154,11 @@ class UpgradeChecker {
 		return new UpgradeResult(
 			$component,
 			UpgradeResult::READY,
-			$repository->isDefaultBranch()
-				? 'versionwatch-upgrade-note-ready-default'
-				: 'versionwatch-upgrade-note-ready',
+			match ( true ) {
+				$repository->release !== null => 'versionwatch-upgrade-note-ready-release',
+				$repository->isDefaultBranch() => 'versionwatch-upgrade-note-ready-default',
+				default => 'versionwatch-upgrade-note-ready',
+			},
 			[ $repository->branch ]
 		);
 	}

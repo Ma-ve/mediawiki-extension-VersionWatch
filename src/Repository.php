@@ -16,11 +16,12 @@ class Repository {
 	 * @param string $host One of the class constants
 	 * @param string $path Project path, such as "mediawiki/extensions/Echo" on Gerrit
 	 *  or "owner/repo" on GitHub
-	 * @param string $branch Branch to compare against; "HEAD" means the default branch
+	 * @param string $branch Branch to compare against; "HEAD" means the default branch. For a
+	 *  release, the release's tag
 	 * @param string|null $fallbackBranch Branch to compare against instead if $branch does not
 	 *  exist, for a release branch that nobody chose
 	 * @param string|null $missingBranch For a fallback, the branch that does not exist
-	 * @param Release|null $release Newest release of the repository
+	 * @param Release|null $release The release this is compared against, instead of a branch
 	 */
 	public function __construct(
 		public readonly string $host,
@@ -33,12 +34,10 @@ class Repository {
 	}
 
 	/**
-	 * The same repository, with its newest release.
+	 * The same repository, compared against a release's tag instead of a branch.
 	 */
 	public function withRelease( Release $release ): self {
-		return new self(
-			$this->host, $this->path, $this->branch, $this->fallbackBranch, $this->missingBranch, $release
-		);
+		return new self( $this->host, $this->path, $release->tag, null, null, $release );
 	}
 
 	/**

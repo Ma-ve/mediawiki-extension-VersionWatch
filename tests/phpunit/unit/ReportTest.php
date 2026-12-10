@@ -48,6 +48,12 @@ class ReportTest extends MediaWikiUnitTestCase {
 				'f6d697bd699652fd6c8196e06141e52fec2d025c',
 				missingBranch: 'REL1_43'
 			),
+			new CheckResult(
+				component: new Component( Component::EXTENSION, 'TabberNeue', '2.7.1' ),
+				status: CheckResult::OUTDATED,
+				latest: '4.1.1',
+				release: 'v4.1.1'
+			),
 		] );
 
 		$this->assertEquals( $report, Report::newFromArray( $report->toArray() ) );

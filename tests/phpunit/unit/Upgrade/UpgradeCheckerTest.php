@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\VersionWatch\Tests\Unit\Upgrade;
 
 use MediaWiki\Extension\VersionWatch\Component;
+use MediaWiki\Extension\VersionWatch\Release;
 use MediaWiki\Extension\VersionWatch\Repository;
 use MediaWiki\Extension\VersionWatch\Requirements;
 use MediaWiki\Extension\VersionWatch\Source\GerritSource;
@@ -213,5 +214,23 @@ class UpgradeCheckerTest extends MediaWikiUnitTestCase {
 		$this->assertSame( UpgradeResult::INCOMPATIBLE, $results['Cargo']->status );
 		$this->assertSame( 'versionwatch-upgrade-note-fallback', $results['Cargo']->note );
 		$this->assertSame( 'MediaWiki', $results['Cargo']->unmetRequirements[0]['name'] );
+	}
+
+	public function testGitHubReleaseIsCheckedInsteadOfTheDefaultBranch() {
+		$repository = ( new Repository( Repository::GITHUB, 'example/TabberNeue', 'HEAD' ) )
+			->withRelease( new Release( 'v4.1.1', '4.1.1', 'https://example.org/TabberNeue.zip' ) );
+		$results = self::byName( $this->check(
+			[ [ self::extension( 'TabberNeue' ), $repository ] ],
+			[],
+			[
+				'TabberNeue@v4.1.1' => [ 'requires' => [ 'MediaWiki' => '>= 1.43.0' ] ],
+				'TabberNeue@HEAD' => [ 'requires' => [ 'MediaWiki' => '>= 1.47.0' ] ],
+			]
+		) );
+
+		$this->assertSame( [ 'v4.1.1' ], $this->requestedBranches['TabberNeue'] );
+		$this->assertSame( UpgradeResult::READY, $results['TabberNeue']->status );
+		$this->assertSame( 'versionwatch-upgrade-note-ready-release', $results['TabberNeue']->note );
+		$this->assertSame( [ 'v4.1.1' ], $results['TabberNeue']->noteParams );
 	}
 }

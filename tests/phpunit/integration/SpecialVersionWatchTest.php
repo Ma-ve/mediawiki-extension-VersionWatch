@@ -106,4 +106,19 @@ class SpecialVersionWatchTest extends SpecialPageTestBase {
 
 		$this->assertStringContainsString( '(versionwatch-note-fallback: REL1_43, master)', $html );
 	}
+
+	public function testShowsTheReleaseThatWasCompared() {
+		$this->getServiceContainer()->get( 'VersionWatch.ReportStore' )->save( new Report( '20261127100000', [
+			new CheckResult(
+				component: new Component( Component::EXTENSION, 'TabberNeue', '2.7.1' ),
+				status: CheckResult::OUTDATED,
+				latest: '4.1.1',
+				release: 'v4.1.1'
+			),
+		] ) );
+
+		[ $html ] = $this->executeSpecialPage( '', null, 'qqx', $this->getTestSysop()->getAuthority() );
+
+		$this->assertStringContainsString( '(versionwatch-repository-release: v4.1.1)', $html );
+	}
 }

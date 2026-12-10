@@ -37,8 +37,14 @@ class GitHubSource extends GitSource {
 	}
 
 	/**
-	 * Add the newest release to each target that follows its repository's default branch.
-	 * Releases are made from the default branch, so they say nothing about other branches.
+	 * Compare each target that follows its repository's default branch with the newest release
+	 * instead, if the repository publishes releases. The default branch is where the next
+	 * version is developed, and may already need a newer MediaWiki; the release is what is
+	 * meant to be installed. A branch named in the settings is used as it is.
+	 *
+	 * Only GitHub releases count, not plain tags: a release is published for installing and
+	 * excludes drafts and pre-releases, and GitHub names the newest one. Tags can be anything,
+	 * and finding the newest would mean listing and sorting all of them.
 	 *
 	 * @param array<int,array{0:Component,1:Repository}> $targets
 	 * @return array<int,array{0:Component,1:Repository}>

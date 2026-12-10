@@ -507,9 +507,12 @@ class SpecialVersionWatch extends SpecialPage {
 			if ( $repository === null ) {
 				$html = $this->msg( 'versionwatch-repository-not-checked' )->escaped();
 			} else {
-				$branch = $repository->branch === 'HEAD'
-					? $this->msg( 'versionwatch-repository-default-branch' )->text()
-					: $repository->branch;
+				$branch = match ( true ) {
+					$result->release !== null =>
+						$this->msg( 'versionwatch-repository-release' )->plaintextParams( $result->release )->text(),
+					$repository->isDefaultBranch() => $this->msg( 'versionwatch-repository-default-branch' )->text(),
+					default => $repository->branch,
+				};
 				$html = Html::element( 'a',
 						[ 'href' => $repository->getWebUrl(), 'class' => 'external', 'rel' => 'nofollow' ],
 						$repository->path

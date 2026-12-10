@@ -5,6 +5,7 @@ namespace MediaWiki\Extension\VersionWatch\Tests\Unit\Source;
 use MediaWiki\Extension\VersionWatch\CheckResult;
 use MediaWiki\Extension\VersionWatch\Component;
 use MediaWiki\Extension\VersionWatch\Repository;
+use MediaWiki\Extension\VersionWatch\Requirements;
 use MediaWiki\Extension\VersionWatch\Source\GitHubSource;
 use MediaWiki\Extension\VersionWatch\Tests\MockHttpTrait;
 use MediaWikiUnitTestCase;
@@ -174,38 +175,109 @@ class GitHubSourceTest extends MediaWikiUnitTestCase {
 		$this->assertSame( 'https://github.com/example/GTag/archive/HEAD.zip', $result->downloadUrl );
 	}
 
-	public static function provideReleaseDownload() {
-		$release = [
-			'tag_name' => 'v1.4.0',
-			'html_url' => 'https://github.com/example/GTag/releases/tag/v1.4.0',
-			'assets' => [
-				[ 'name' => 'checksums.txt', 'browser_download_url' => 'https://example.org/checksums.txt' ],
-				[ 'name' => 'GTag-1.4.0.zip', 'browser_download_url' => 'https://example.org/GTag-1.4.0.zip' ],
-			],
-		];
-		yield 'zip attached to the release' => [ $release, 'https://example.org/GTag-1.4.0.zip' ];
-		yield 'release page without a zip' => [
-			[ 'assets' => [] ] + $release,
-			'https://github.com/example/GTag/releases/tag/v1.4.0',
-		];
-		yield 'release of an older version' => [
-			[ 'tag_name' => '1.3.5' ] + $release,
-			'https://github.com/example/GTag/archive/HEAD.zip',
-		];
-	}
+	private const TAB_API = 'https://api.github.com/repos/example/TabberNeue/';
+	private const TAB_RAW = 'https://raw.githubusercontent.com/example/TabberNeue/';
+	private const TAB_RELEASE_COMMIT = '4f422def2d4dd031834a3a5ad2ef8c68257d7ef8';
 
 	/**
-	 * @dataProvider provideReleaseDownload
+	 * Like TabberNeue: the default branch is developing the next version and already needs
+	 * MediaWiki 1.47, while the newest release, v4.1.1, works with 1.43.
+	 *
+	 * @param string|null $commit Installed commit, or null for an install without git
+	 * @param array $release The release GitHub returns
+	 * @param array $responses More responses by URL
 	 */
-	public function testDownloadIsNewestReleaseWithTheLatestVersion( array $release, string $expected ) {
+	private function checkTabberNeue( ?string $commit, array $release = [], array $responses = [] ): CheckResult {
+		$responses += [
+			self::TAB_API . 'releases/latest' => self::json( $release + [
+				'tag_name' => 'v4.1.1',
+				'html_url' => 'https://github.com/example/TabberNeue/releases/tag/v4.1.1',
+				'assets' => [],
+			] ),
+			self::TAB_API . 'commits/v4.1.1' => self::json( [
+				'sha' => self::TAB_RELEASE_COMMIT,
+				'commit' => [ 'committer' => [ 'date' => '2026-11-12T19:36:26Z' ] ],
+			] ),
+			self::TAB_RAW . 'v4.1.1/extension.json' => self::json( [
+				'version' => '4.1.1',
+				'requires' => [ 'MediaWiki' => '>= 1.43.0' ],
+			] ),
+			// Never asked for: the default branch is not compared when there is a release.
+			self::TAB_RAW . 'HEAD/extension.json' => self::json( [
+				'version' => '4.1.1',
+				'requires' => [ 'MediaWiki' => '>= 1.47.0' ],
+			] ),
+		];
+		$source = new GitHubSource(
+			$this->newHttpRequestFactory( $responses ), [], null, new Requirements( '1.43.13', '8.3.0' )
+		);
+		$targets = $source->withLatestReleases( [ [
+			new Component( Component::EXTENSION, 'TabberNeue', '2.7.1', $commit ),
+			new Repository( Repository::GITHUB, 'example/TabberNeue', 'HEAD' ),
+		] ] );
+		return $source->check( $targets )[0];
+	}
+
+	public function testNewestReleaseIsComparedInsteadOfTheDefaultBranch() {
+		$result = $this->checkTabberNeue( null );
+
+		$this->assertSame( CheckResult::OUTDATED, $result->status );
+		$this->assertSame( '4.1.1', $result->latest );
+		$this->assertSame( self::TAB_RELEASE_COMMIT, $result->latestCommit, 'The commit of the release tag' );
+		$this->assertSame( [], $result->unmetRequirements, 'The requirements of the release, not of the branch' );
+		$this->assertSame( 'https://github.com/example/TabberNeue/releases/tag/v4.1.1', $result->downloadUrl );
+		$this->assertSame( 'v4.1.1', $result->release );
+		$this->assertArrayNotHasKey( self::TAB_RAW . 'HEAD/extension.json', $this->sentRequests );
+	}
+
+	public function testCheckoutIsComparedWithTheReleaseTag() {
+		$result = $this->checkTabberNeue( self::LOCAL_COMMIT, [], [
+			self::TAB_API . 'compare/' . self::LOCAL_COMMIT . '...v4.1.1' => self::json( [
+				'ahead_by' => 2,
+				'commits' => [
+					[ 'sha' => sha1( 'a' ), 'commit' => [ 'message' => 'Fix tabs', 'author' => [ 'name' => 'Dev' ] ] ],
+					[ 'sha' => sha1( 'b' ), 'commit' => [ 'message' => 'Fix more', 'author' => [ 'name' => 'Dev' ] ] ],
+				],
+			] ),
+		] );
+
+		$this->assertSame( CheckResult::OUTDATED, $result->status );
+		$this->assertSame( 'versionwatch-note-commits-behind-release', $result->note );
+		$this->assertSame( [ 2, 'v4.1.1' ], $result->noteParams );
+		$this->assertSame(
+			'https://github.com/example/TabberNeue/compare/' . self::LOCAL_COMMIT . '...v4.1.1',
+			$result->changesUrl
+		);
+	}
+
+	public function testZipAttachedToTheReleaseIsPreferred() {
+		$result = $this->checkTabberNeue( null, [ 'assets' => [
+			[ 'name' => 'checksums.txt', 'browser_download_url' => 'https://example.org/checksums.txt' ],
+			[ 'name' => 'TabberNeue-4.1.1.zip', 'browser_download_url' => 'https://example.org/TabberNeue.zip' ],
+		] ] );
+
+		$this->assertSame( 'https://example.org/TabberNeue.zip', $result->downloadUrl );
+	}
+
+	public function testReleaseTagWithoutV() {
+		$result = $this->checkTabberNeue( null, [ 'tag_name' => '4.1.1' ], [
+			self::TAB_API . 'commits/4.1.1' => self::json( self::HEAD_RESPONSE ),
+			self::TAB_RAW . '4.1.1/extension.json' => self::json( [ 'version' => '4.1.1' ] ),
+		] );
+
+		$this->assertSame( '4.1.1', $result->latest );
+		$this->assertSame( '4.1.1', $result->release );
+	}
+
+	public function testWithoutReleasesTheDefaultBranchIsCompared() {
 		$result = $this->check( [
 			self::HEAD_URL => self::json( self::HEAD_RESPONSE ),
 			self::MANIFEST_URL => self::json( [ 'name' => 'GTag', 'version' => '1.4.0' ] ),
-			self::RELEASE_URL => self::json( $release ),
 		], null, null );
 
-		$this->assertSame( CheckResult::OUTDATED, $result->status );
-		$this->assertSame( $expected, $result->downloadUrl );
+		$this->assertSame( '1.4.0', $result->latest );
+		$this->assertNull( $result->release );
+		$this->assertSame( 'https://github.com/example/GTag/archive/HEAD.zip', $result->downloadUrl );
 	}
 
 	public function testReleasesAreNotLookedUpForOtherBranches() {
