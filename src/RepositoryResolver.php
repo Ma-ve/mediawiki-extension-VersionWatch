@@ -13,11 +13,14 @@ class RepositoryResolver {
 	private const KEYS = [ Repository::GERRIT, Repository::GITHUB, 'branch' ];
 
 	/**
-	 * Repositories of extensions that are not on Wikimedia Gerrit, used when the
-	 * settings name no repository for them.
+	 * Repositories of extensions and skins that are not on Wikimedia Gerrit, by component
+	 * type and name, used when the settings name no repository for them.
 	 */
 	private const KNOWN = [
-		'VersionWatch' => [ Repository::GITHUB => 'Ma-ve/mediawiki-extension-VersionWatch' ],
+		Component::EXTENSION => [
+			'VersionWatch' => [ Repository::GITHUB => 'Ma-ve/mediawiki-extension-VersionWatch' ],
+		],
+		Component::SKIN => [],
 	];
 
 	/**
@@ -68,12 +71,12 @@ class RepositoryResolver {
 	}
 
 	/**
-	 * The repository of an extension known not to be on Wikimedia Gerrit.
+	 * The repository of an extension or skin known not to be on Wikimedia Gerrit.
 	 *
-	 * @return array<string,string> A setting, or an empty array if the extension is not known
+	 * @return array<string,string> A setting, or an empty array if the extension or skin is not known
 	 */
 	public function getKnown( Component $component ): array {
-		return $component->type === Component::EXTENSION ? self::KNOWN[$component->name] ?? [] : [];
+		return self::KNOWN[$component->type][$component->name] ?? [];
 	}
 
 	/**
