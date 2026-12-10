@@ -44,6 +44,7 @@ Sysops can also run a check at any time with the button on `Special:VersionWatch
 | MediaWiki, PHP, MariaDB, MySQL, PostgreSQL, SQLite | Release data from [endoflife.date](https://endoflife.date) | *Update available* if a newer patch release exists on your branch; *Unsupported* once the branch reaches end of life |
 | Extensions and skins installed from git, or downloaded from ExtensionDistributor | The matching release branch (`REL1_43` on 1.43) on Wikimedia Gerrit, or master if the project has no such branch | *Update available* if the branch has commits you do not have |
 | Extensions and skins that came with the MediaWiki download | The commit your MediaWiki release pinned them to, compared with the release branch like a git checkout | *Update available* if the branch has commits you do not have |
+| Extensions and skins on GitHub | The newest GitHub release, or the default branch if there are no releases | As above: by commit for a git checkout, otherwise by version |
 | Other extensions and skins without git information | The `version` in `extension.json` or `skin.json` on that branch | *Update available* if upstream has a higher version |
 
 ### Security updates
@@ -57,8 +58,8 @@ status is *Security update*, which is listed first. The details list the fixes.
 For extensions compared by commit, *Show changes* lists the changes that count, with links to
 each one and to the full history. Outdated rows link to a download: ExtensionDistributor or
 SkinDistributor on mediawiki.org for Wikimedia-hosted extensions and skins, and the download
-page for MediaWiki itself. For GitHub, it is the newest release when that has the latest version
-(the zip attached to it, or else the release page), and otherwise a zip of the branch.
+page for MediaWiki itself. For GitHub, it is the release that was compared (the zip attached
+to it, or else the release page), and otherwise a zip of the branch.
 
 If the update needs a newer PHP or MediaWiki than the wiki has, according to the `requires` in
 its `extension.json` or `skin.json`, that is shown too.
@@ -124,6 +125,14 @@ are only developed on master, master is compared instead and the details column 
 master is ahead of every release, so its changes may need a newer MediaWiki; any requirement
 your wiki does not meet is listed. A branch you set yourself never falls back to master.
 
+On GitHub, an extension or skin is compared with its newest release, not with the default
+branch. The default branch is where the next version is developed, and may already need a
+newer MediaWiki than the release does; the release is what is meant to be installed. The
+version, the requirements, the commit and the download all come from that release's tag.
+Without releases, or when a `branch` is set, that branch is compared. Plain git tags without
+a GitHub release are not used: a release is published for installing and excludes drafts
+and pre-releases, while tags can mark anything and have no reliable order.
+
 A few well-known extensions and skins that are not on Gerrit are looked up on GitHub without
 any setting:
 
@@ -166,7 +175,7 @@ or `github` (the repository path) and/or `branch`. On GitHub the default branch 
 
 Without a token, GitHub allows 60 API requests per hour per IP address, shared with
 everyone else on that IP address, which can be a problem on shared hosting. Each GitHub-hosted
-extension needs up to three requests per check. A
+extension needs up to four requests per check. A
 [fine-grained token](https://github.com/settings/personal-access-tokens) with no
 permissions is enough.
 
