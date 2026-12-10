@@ -67,10 +67,20 @@ class RepositoryResolverTest extends MediaWikiUnitTestCase {
 			new Component( Component::EXTENSION, 'VersionWatch' ),
 			new Repository( Repository::GERRIT, 'mediawiki/extensions/VersionWatch', 'REL1_43' ),
 		];
-		yield 'known repositories are for extensions only' => [
+		yield 'known skin' => [
+			[],
+			new Component( Component::SKIN, 'Citizen' ),
+			new Repository( Repository::GITHUB, 'StarCitizenTools/mediawiki-skins-Citizen', 'HEAD' ),
+		];
+		yield 'known repositories are per type' => [
 			[],
 			new Component( Component::SKIN, 'VersionWatch' ),
 			new Repository( Repository::GERRIT, 'mediawiki/skins/VersionWatch', 'REL1_43' ),
+		];
+		yield 'known extension on GitHub' => [
+			[],
+			new Component( Component::EXTENSION, 'TabberNeue' ),
+			new Repository( Repository::GITHUB, 'StarCitizenTools/mediawiki-extensions-TabberNeue', 'HEAD' ),
 		];
 		yield 'module with a branch uses the project of its extension' => [
 			[ 'ConfirmEdit/Turnstile' => [ 'branch' => 'master' ] ],

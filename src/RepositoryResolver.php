@@ -18,9 +18,14 @@ class RepositoryResolver {
 	 */
 	private const KNOWN = [
 		Component::EXTENSION => [
+			'LuaCache' => [ Repository::GITHUB => 'wiki-gg-oss/mediawiki-extensions-LuaCache' ],
+			'Spoilers' => [ Repository::GITHUB => 'Telshin/Spoilers' ],
+			'TabberNeue' => [ Repository::GITHUB => 'StarCitizenTools/mediawiki-extensions-TabberNeue' ],
 			'VersionWatch' => [ Repository::GITHUB => 'Ma-ve/mediawiki-extension-VersionWatch' ],
 		],
-		Component::SKIN => [],
+		Component::SKIN => [
+			'Citizen' => [ Repository::GITHUB => 'StarCitizenTools/mediawiki-skins-Citizen' ],
+		],
 	];
 
 	/**
