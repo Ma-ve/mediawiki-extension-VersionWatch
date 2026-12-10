@@ -107,22 +107,7 @@ abstract class GitSource {
 			return [];
 		}
 
-		$requests = [];
-		foreach ( $targets as $i => [ $component, $repository ] ) {
-			$requests["$i-head"] = $this->headRequest( $repository );
-			if ( $component->commit !== null ) {
-				$requests["$i-compare"] = $this->compareRequest( $repository, $component->commit );
-			}
-			// Also for git checkouts, to show which version the branch is at.
-			$requests["$i-manifest"] = $this->manifestRequest( $repository, $component->getManifestFile() );
-			$releaseRequest = $this->releaseRequest( $repository );
-			if ( $releaseRequest !== null ) {
-				$requests["$i-release"] = $releaseRequest;
-			}
-		}
-		$responses = $this->httpRequestFactory->createMultiClient()
-			->runMulti( $requests, [ 'maxConnsPerHost' => self::MAX_CONNECTIONS_PER_HOST ] );
-
+		$responses = $this->fetch( $targets );
 		$results = [];
 		foreach ( $targets as $i => [ $component, $repository ] ) {
 			try {
@@ -139,6 +124,30 @@ abstract class GitSource {
 			}
 		}
 		return $results;
+	}
+
+	/**
+	 * Make every request needed to check the targets, in parallel.
+	 *
+	 * @param array<int,array{0:Component,1:Repository}> $targets
+	 * @return array<string,array> Requests with their responses, keyed by "<target>-<kind>"
+	 */
+	private function fetch( array $targets ): array {
+		$requests = [];
+		foreach ( $targets as $i => [ $component, $repository ] ) {
+			$requests["$i-head"] = $this->headRequest( $repository );
+			if ( $component->commit !== null ) {
+				$requests["$i-compare"] = $this->compareRequest( $repository, $component->commit );
+			}
+			// Also for git checkouts, to show which version the branch is at.
+			$requests["$i-manifest"] = $this->manifestRequest( $repository, $component->getManifestFile() );
+			$releaseRequest = $this->releaseRequest( $repository );
+			if ( $releaseRequest !== null ) {
+				$requests["$i-release"] = $releaseRequest;
+			}
+		}
+		return $this->httpRequestFactory->createMultiClient()
+			->runMulti( $requests, [ 'maxConnsPerHost' => self::MAX_CONNECTIONS_PER_HOST ] );
 	}
 
 	/**
